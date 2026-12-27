@@ -1,0 +1,18 @@
+{
+  "name": "champotpaysagiste",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "astro": "7.5.3",
+    "sharp": "^0.35.6"
+  }
+}

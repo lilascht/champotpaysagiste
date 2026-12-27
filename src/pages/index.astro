@@ -1,0 +1,211 @@
+---
+import { getImage, Picture } from 'astro:assets';
+import { business } from '../data/business';
+import { filters, photo, photos } from '../data/photos';
+import Page from '../layouts/Page.astro';
+
+const heroNames = ['chemin-fleuri', 'escalier-sous-le-pin', 'muret-en-schiste', 'bassin-de-jardin'];
+const hero = heroNames.map((name) => photos.find((p) => p.name === name)!);
+
+const gallery = await Promise.all(
+  photos.map(async (p) => ({
+    ...p,
+    full: (await getImage({ src: photo(p.name), format: 'avif', width: 1600, quality: 60 })).src,
+  })),
+);
+
+const body = 'Bonjour,\r\n\r\nCommune du chantier :\r\nTravaux envisagés :\r\nTéléphone :\r\n\r\n';
+const mailto = `mailto:${business.email}?subject=${encodeURIComponent('Demande de devis')}&body=${encodeURIComponent(body)}`;
+const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`Champot Paysagiste, ${business.street} ${business.postalCode} ${business.city}`)}`;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'HomeAndConstructionBusiness',
+  '@id': `${Astro.site}#entreprise`,
+  name: business.name,
+  legalName: 'SARL Champot Paysagiste',
+  description: 'Paysagiste à Saint-Jean-de-Monts : création et entretien de jardins, élagage et abattage.',
+  url: Astro.site,
+  image: new URL('/partage.jpg', Astro.site),
+  logo: new URL('/apple-touch-icon.png', Astro.site),
+  telephone: ['+33251592007', '+33607898792'],
+  email: business.email,
+  foundingDate: '2007',
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: business.street,
+    postalCode: business.postalCode,
+    addressLocality: business.city,
+    addressRegion: 'Vendée',
+    addressCountry: 'FR',
+  },
+  geo: { '@type': 'GeoCoordinates', latitude: 46.7758, longitude: -2.01703 },
+  hasMap: maps,
+  areaServed: [
+    { '@type': 'City', name: business.city },
+    { '@type': 'AdministrativeArea', name: 'Vendée' },
+  ],
+};
+---
+
+<Page
+  title="Paysagiste à Saint-Jean-de-Monts (85) | Champot"
+  description={`Création et entretien de jardins, élagage et abattage à Saint-Jean-de-Monts, en Vendée. Voyez nos réalisations et demandez un devis au ${business.phone.label}.`}
+>
+  <script slot="head" is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  <Fragment slot="nav">
+    <nav aria-label="Navigation principale">
+      <a href="#realisations">Réalisations</a>
+      <a href="#prestations">Prestations</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <a class="btn wide-only" href="#contact">Demander un devis</a>
+    <a class="btn narrow-only" href={business.mobile.href}>Appeler</a>
+  </Fragment>
+
+  <section class="hero">
+    <div>
+      <h1><span>Paysagiste à Saint-Jean-de-Monts</span> Le jardin <em>en liberté.</em></h1>
+      <p>Nous créons et entretenons vos jardins sur le littoral vendéen.</p>
+      <a class="btn" href="#realisations">Voir les jardins</a>
+    </div>
+    <div class="arch">
+      {hero.map((p, i) => (
+        <Picture
+          src={photo(p.name)}
+          alt={p.alt}
+          formats={['avif']}
+          fallbackFormat="webp"
+          widths={[420, 640, 828, 1125]}
+          sizes="(min-width: 851px) 43vw, 88vw"
+          quality={50}
+          priority={i === 0}
+          pictureAttributes={{ hidden: i > 0 }}
+        />
+      ))}
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        {Array.from({ length: 14 }, (_, i) => (
+          <ellipse cx="100" cy="50" rx="17" ry="49" transform={`rotate(${((i * 360) / 14).toFixed(1)} 100 100)`} />
+        ))}
+        <circle cx="100" cy="100" r="31" fill="#103e2b" />
+        <circle cx="100" cy="100" r="15" fill="#ddf978" />
+      </svg>
+      <button type="button" hidden>Changer de jardin</button>
+    </div>
+  </section>
+
+  <section class="gallery" id="realisations">
+    <h2>Nos réalisations</h2>
+    <fieldset>
+      <legend class="sr">Filtrer les photos</legend>
+      {Object.entries(filters).map(([id, label], i) => (
+        <label><input class="sr" type="radio" name="filtre" value={id} checked={i === 0} />{label}</label>
+      ))}
+    </fieldset>
+    <ul>
+      {gallery.map((p) => (
+        <li class={p.arch ? 'tall' : undefined} data-tags={p.tags.join(' ')}>
+          <a href={p.full}>
+            <Picture
+              src={photo(p.name)}
+              alt={p.alt}
+              formats={['avif']}
+              fallbackFormat="webp"
+              widths={[320, 480, 640, 960]}
+              sizes={p.arch ? '(min-width: 851px) 48vw, 72vw' : '(min-width: 851px) 29vw, 44vw'}
+              quality={50}
+            />
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="services" id="prestations">
+    <Picture
+      src={photo('terrasse-sous-les-arbres')}
+      alt="Entretien des allées d’un jardin arboré"
+      formats={['avif']}
+      fallbackFormat="webp"
+      widths={[480, 828, 1200, 1600]}
+      sizes="(min-width: 851px) 65vw, 118vw"
+      quality={50}
+    />
+    <div>
+      <h2>Votre jardin, de la création à l’entretien</h2>
+      <p>À Saint-Jean-de-Monts, nous aménageons et entretenons les jardins de vos résidences principales et secondaires.</p>
+      <h3>Création et aménagement</h3>
+      <p>Nous dessinons les circulations avec des allées, du dallage ou du pavage. Murets, clôtures, plantations et arrosage intégré complètent l’aménagement.</p>
+      <h3>Entretien des jardins</h3>
+      <p>Pour suivre votre jardin tout au long de l’année, nous proposons des contrats annuels d’entretien des parcs et espaces verts.</p>
+      <h3>Élagage et abattage</h3>
+      <p>Un arbre prend trop de place près de la maison ? Nous étudions avec vous les possibilités de taille, de restructuration ou d’abattage.</p>
+    </div>
+  </section>
+
+  <section class="contact" id="contact">
+    <div>
+      <h2>Parlons de <em>votre jardin.</em></h2>
+      <p>Indiquez-nous la commune du chantier et les travaux envisagés. Vous pouvez joindre quelques photos à votre e-mail.</p>
+      <a class="btn" href={mailto}>Demander un devis par e-mail</a>
+    </div>
+    <address>
+      <a class="phone" href={business.phone.href}>{business.phone.label}</a>
+      <a class="phone" href={business.mobile.href}>{business.mobile.label}</a>
+      <a href={mailto}>{business.email}</a>
+      <a href={maps}>{business.street}<br />{business.postalCode} {business.city}</a>
+    </address>
+  </section>
+
+  <dialog aria-label="Photo agrandie">
+    <img alt="" />
+    <p aria-live="polite"></p>
+    <form method="dialog">
+      <button type="button" data-step="-1">Précédente</button>
+      <button type="button" data-step="1">Suivante</button>
+      <button>Fermer</button>
+    </form>
+  </dialog>
+</Page>
+
+<script>
+  const arch = document.querySelector('.arch')!;
+  const pictures = [...arch.querySelectorAll('picture')];
+  const flower = arch.querySelector('svg')!;
+  const change = arch.querySelector('button')!;
+  let turns = 0;
+  change.hidden = false;
+  change.onclick = () => {
+    turns++;
+    pictures.forEach((picture, i) => (picture.hidden = i !== turns % pictures.length));
+    flower.style.rotate = `${turns * 90}deg`;
+  };
+
+  const dialog = document.querySelector('dialog')!;
+  const image = dialog.querySelector('img')!;
+  let shown: HTMLAnchorElement[] = [];
+  let index = 0;
+  const show = (i: number) => {
+    index = (i + shown.length) % shown.length;
+    image.src = shown[index].href;
+    image.alt = dialog.querySelector('p')!.textContent = shown[index].querySelector('img')!.alt;
+  };
+  document.querySelector('.gallery ul')!.addEventListener('click', (event) => {
+    const click = event as MouseEvent;
+    const link = (click.target as Element).closest('a');
+    if (!link || click.metaKey || click.ctrlKey || click.shiftKey) return;
+    click.preventDefault();
+    shown = [...document.querySelectorAll<HTMLAnchorElement>('.gallery li a')].filter((a) => a.offsetParent);
+    show(shown.indexOf(link));
+    dialog.showModal();
+  });
+  dialog.onclick = (event) => {
+    const step = (event.target as HTMLElement).dataset.step;
+    if (step) show(index + Number(step));
+    else if (event.target === dialog) dialog.close();
+  };
+  dialog.onkeydown = (event) => {
+    if (event.key === 'ArrowLeft') show(index - 1);
+    if (event.key === 'ArrowRight') show(index + 1);
+  };
+</script>
