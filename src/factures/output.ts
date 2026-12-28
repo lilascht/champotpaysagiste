@@ -32,6 +32,19 @@ export async function drawPages(kind: Kind, invoice: Invoice) {
 
 /** The one to keep, with fields that can be changed, and the one to send, which cannot. */
 let files: { keep: File; send: File };
+/** The one to keep, as text for the shortcut. */
+let encoded = '';
+/** Name of the shortcut to install on the iPad. */
+const SHORTCUT = 'Champot PDF';
+// Touch points tell an iPad from a Mac, even with a trackpad.
+const isApple = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+
+const base64 = (file: File) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve((reader.result as string).split(',')[1]);
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(file);
+});
 let mail: ReturnType<typeof mailFor>;
 let shown: { kind: Kind; number: string };
 
@@ -46,6 +59,8 @@ export async function makeFile(kind: Kind, invoice: Invoice) {
   const send = await make(false);
   // What the client signed must not change afterwards.
   files = { send, keep: invoice.signature ? send : await make(true) };
+  // Ready before the button is pressed: Safari only allows the clipboard right after a press.
+  encoded = isApple ? await base64(files.keep) : '';
 }
 
 /** Offers the last file made, and lets the client sign a quote: "keep" saves it once signed. From the list of old documents, there is nothing to correct or to start again. */
@@ -60,7 +75,8 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   problem();
   $('next').hidden = $('edit').hidden = old;
   // They explain the window of the iPad, which a computer does not show.
-  $('share-hint').hidden = $('download-hint').hidden = !navigator.maxTouchPoints || !navigator.canShare?.({ files: [files.keep] });
+  $('share-hint').hidden = !navigator.maxTouchPoints || !navigator.canShare?.({ files: [files.keep] });
+  $('download-hint').hidden = $('download-other').hidden = !isApple;
   $('done-close').hidden = !old;
   $('done-title').textContent = `${words.name} ${invoice.number} ${invoice.signature ? 'signé' : words.ready}`;
   $('done-text').textContent = `${invoice.client.name}, ${money(totals(invoice).due)} €${words.toPay}.`;
@@ -172,13 +188,29 @@ $('share').addEventListener('click', () => {
   $('done-text').textContent = 'Le PDF est téléchargé. Ajoutez-le au mail qui vient de s’ouvrir.';
   location.href = `mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.text.replaceAll('\n', '\r\n'))}`;
 });
-// Touch points rather than the pointer: an iPad with a trackpad may count as a computer.
-// On a tablet or a phone, the share sheet can save in a folder or run a shortcut that does it.
-$('download').addEventListener('click', (e) => {
-  const content = { files: [files.keep] };
+// On an iPad or an iPhone, a shortcut saves the file in the right folder, without any window to go through.
+// It takes the name and the file from the clipboard: a link is too short for them.
+$('download').addEventListener('click', async (e) => {
   problem();
-  if (!navigator.maxTouchPoints || !canShare(content)) return;
+  if (!isApple) {
+    const content = { files: [files.keep] };
+    if (!navigator.maxTouchPoints || !canShare(content)) return;
+    e.preventDefault();
+    return share(content);
+  }
   e.preventDefault();
-  share(content);
+  try {
+    await navigator.clipboard.writeText(JSON.stringify({ nom: files.keep.name, pdf: encoded }));
+    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=clipboard`;
+  } catch (error) {
+    console.error(error);
+    problem('Le PDF n’est pas enregistré', `Appuyez sur «\u00a0Enregistrer ailleurs\u00a0» juste en dessous. Code de l’erreur : ${(error as Error).name}.`);
+  }
+});
+$('download-other').addEventListener('click', () => {
+  const content = { files: [files.keep] };
+  if (canShare(content)) return void share(content);
+  problem();
+  Object.assign(document.createElement('a'), { href: $<HTMLAnchorElement>('download').href, download: files.keep.name }).click();
 });
 $('done-close').addEventListener('click', () => done.close());
