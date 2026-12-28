@@ -34,7 +34,7 @@ const HEADERS: [keyof Client | 'firstName', RegExp][] = [
   ['postalCode', /^(code ?postal|cp|c\.p\.?)$/],
   ['city', /^(ville|commune|localite)s?$/],
   ['address', /^(adresse|rue|voie)s?( postale| 1)?$/],
-  ['extraName', /^(nom complementaire|complement (de |du )?nom|nom 2)$/],
+  ['extraName', /^(entreprise|nom complementaire)$/],
   ['poBox', /^(boite postale|b\.?p\.?)$/],
   ['name', /^(noms?|clients?|raison sociale|societe)( du client| complet| de famille)?$/],
 ];
