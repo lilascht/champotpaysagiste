@@ -36,6 +36,8 @@ let files: { keep: File; send: File };
 let encoded = '';
 /** Name of the shortcut to install on the iPad. */
 const SHORTCUT = 'Champot PDF';
+/** When the shortcut did not open, the next press opens the share window instead. */
+let shortcutFailed = false;
 // Touch points tell an iPad from a Mac, even with a trackpad.
 const isApple = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 
@@ -59,7 +61,7 @@ export async function makeFile(kind: Kind, invoice: Invoice) {
   const send = await make(false);
   // What the client signed must not change afterwards.
   files = { send, keep: invoice.signature ? send : await make(true) };
-  // Ready before the button is pressed: Safari only allows the clipboard right after a press.
+  // Ready before the button is pressed: Safari only opens another app right after a press.
   encoded = isApple ? await base64(files.keep) : '';
 }
 
@@ -74,9 +76,6 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   shown = { kind, number: invoice.number };
   problem();
   $('next').hidden = $('edit').hidden = old;
-  // They explain the window of the iPad, which a computer does not show.
-  $('share-hint').hidden = !navigator.maxTouchPoints || !navigator.canShare?.({ files: [files.keep] });
-  $('download-hint').hidden = $('download-other').hidden = !isApple;
   $('done-close').hidden = !old;
   $('done-title').textContent = `${words.name} ${invoice.number} ${invoice.signature ? 'signé' : words.ready}`;
   $('done-text').textContent = `${invoice.client.name}, ${money(totals(invoice).due)} €${words.toPay}.`;
@@ -189,28 +188,30 @@ $('share').addEventListener('click', () => {
   location.href = `mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.text.replaceAll('\n', '\r\n'))}`;
 });
 // On an iPad or an iPhone, a shortcut saves the file in the right folder, without any window to go through.
-// It takes the name and the file from the clipboard: a link is too short for them.
-$('download').addEventListener('click', async (e) => {
+// The link carries the whole file: with the clipboard, the iPad would ask to allow pasting every time.
+$('download').addEventListener('click', (e) => {
   problem();
-  if (!isApple) {
+  if (!isApple || shortcutFailed) {
     const content = { files: [files.keep] };
     if (!navigator.maxTouchPoints || !canShare(content)) return;
     e.preventDefault();
-    return share(content);
+    share(content);
+    return;
   }
   e.preventDefault();
-  try {
-    await navigator.clipboard.writeText(JSON.stringify({ nom: files.keep.name, pdf: encoded }));
-    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=clipboard`;
-  } catch (error) {
-    console.error(error);
-    problem('Le PDF n’est pas enregistré', `Appuyez sur «\u00a0Enregistrer ailleurs\u00a0» juste en dessous. Code de l’erreur : ${(error as Error).name}.`);
-  }
-});
-$('download-other').addEventListener('click', () => {
-  const content = { files: [files.keep] };
-  if (canShare(content)) return void share(content);
-  problem();
-  Object.assign(document.createElement('a'), { href: $<HTMLAnchorElement>('download').href, download: files.keep.name }).click();
+  // Nothing tells whether the shortcut opened, except that this page is no longer in front.
+  let left = false;
+  const leave = () => (left = true);
+  document.addEventListener('visibilitychange', leave, { once: true });
+  addEventListener('blur', leave, { once: true });
+  setTimeout(() => {
+    document.removeEventListener('visibilitychange', leave);
+    removeEventListener('blur', leave);
+    if (left) return;
+    shortcutFailed = true;
+    problem('Le PDF n’est pas enregistré', `Le raccourci «\u00a0${SHORTCUT}\u00a0» ne s’est pas ouvert. Appuyez encore une fois, puis choisissez où enregistrer le PDF.`);
+  }, 5000);
+  const input = JSON.stringify({ nom: files.keep.name, pdf: encoded });
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(input)}`;
 });
 $('done-close').addEventListener('click', () => done.close());

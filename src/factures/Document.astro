@@ -302,11 +302,8 @@ const cards = [
       <p id="done-text" role="status"></p>
       <div id="done-problem" role="alert"></div>
       <button type="button" class="primary" id="sign" hidden><Icon name="sign" /><b></b></button>
-      <button type="button" class="primary" id="share" aria-describedby="share-hint"><Icon name="mail" />Préparer le mail</button>
-      <p class="hint" id="share-hint">Choisissez Mail ou Gmail. Dans Gmail, si le texte est tout à la suite, effacez-le et collez : il est déjà copié.</p>
-      <a class="primary" id="download" aria-describedby="download-hint"><Icon name="download" />Enregistrer le PDF</a>
-      <p class="hint" id="download-hint">Le raccourci «&nbsp;Champot PDF&nbsp;» le range dans le bon dossier.</p>
-      <button type="button" class="link" id="download-other">Enregistrer ailleurs</button>
+      <button type="button" class="primary" id="share"><Icon name="mail" />Préparer le mail</button>
+      <a class="primary" id="download"><Icon name="download" />Enregistrer le PDF</a>
       <button type="button" id="next"><Icon name="plus" /><b data-say="Faire {another}"></b></button>
       <button type="button" class="quiet" id="edit"><Icon name="close" />Fermer et corriger</button>
       <button type="button" class="quiet" id="done-close"><Icon name="close" />Fermer</button>
@@ -371,7 +368,6 @@ const cards = [
   .error { color: var(--error); font-size: 15px; font-weight: 600; margin-top: 5px; }
   .hint:empty, .error:empty, #done-problem:empty { display: none; }
   #done-problem { padding: 14px 16px; border: 2px solid var(--error); border-radius: 12px; background: #fdece7; color: var(--error); text-align: left; }
-  #done .hint { margin: -4px 0 8px; text-align: center; }
   #done-problem strong { display: block; margin-bottom: 4px; font-size: 19px; }
   #done-problem p { margin: 0; font-weight: 600; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
