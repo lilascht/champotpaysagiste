@@ -2,7 +2,7 @@ import { NO_CLIENT, type Client } from './invoice';
 
 export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
-export const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim()].filter(Boolean).join(', ');
+export const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim(), c.email, c.place && `travaux : ${c.place}`].filter(Boolean).join(', ');
 
 /** What to sort by: the part in capitals, as in "Mr & Mme Jean DUPONT", or else the last word. */
 export function surname(name: string) {
@@ -43,6 +43,8 @@ const HEADERS: [keyof Client | 'firstName', RegExp][] = [
   ['postalCode', /^(code ?postal|cp|c\.p\.?)$/],
   ['city', /^(ville|commune|localite)s?$/],
   ['address', /^(adresse|rue|voie)s?( postale| 1)?$/],
+  ['email', /^(adresse )?(e-?mail|mail|courriel)s?$/],
+  ['place', /^(lieux?|adresse)( des)? (travaux|chantier)$/],
   ['extraName', /^(entreprise|nom complementaire)$/],
   ['poBox', /^(boite postale|b\.?p\.?)$/],
   ['name', /^(noms?|clients?|raison sociale|societe)( du client| complet| de famille)?$/],
@@ -66,7 +68,7 @@ export function readClients(text: string): Client[] {
     if (joined && !(postalCode && city)) [, postalCode, city] = joined;
     // Spreadsheets drop the first zero of 01000.
     if (/^\d{4}$/.test(postalCode)) postalCode = `0${postalCode}`;
-    if (name) clients.set(plain(name), { ...NO_CLIENT, name, extraName: get('extraName'), address, poBox: get('poBox'), postalCode, city });
+    if (name) clients.set(plain(name), { ...NO_CLIENT, name, extraName: get('extraName'), address, poBox: get('poBox'), postalCode, city, email: get('email'), place: get('place') });
   }
   return [...clients.values()];
 }

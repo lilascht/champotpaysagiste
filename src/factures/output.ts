@@ -63,7 +63,8 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   $('next').hidden = $('edit').hidden = old;
   $('done-close').hidden = !old;
   $('done-title').textContent = `${words.name} ${invoice.number} ${invoice.signature ? 'signé' : words.ready}`;
-  $('done-text').textContent = `${invoice.client.name}, ${money(totals(invoice).due)} €${words.toPay}.`;
+  const { name, email } = invoice.client;
+  $('done-text').textContent = `${name}, ${money(totals(invoice).due)} €${words.toPay}.${email ? ` Email : ${email}` : ''}`;
   const sign = $<HTMLButtonElement>('sign');
   sign.hidden = kind !== 'devis';
   sign.querySelector('b')!.textContent = invoice.signature ? 'Refaire la signature' : 'Faire signer le client';
@@ -177,7 +178,7 @@ $('share').addEventListener('click', () => {
   Object.assign(document.createElement('a'), { href: url, download: files.send.name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   $('done-text').textContent = 'Le PDF est téléchargé. Ajoutez-le au mail qui vient de s’ouvrir.';
-  location.href = `mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.text.replaceAll('\n', '\r\n'))}`;
+  location.href = `mailto:${encodeURIComponent(mail.to)}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.text.replaceAll('\n', '\r\n'))}`;
 });
 // Touch points rather than the pointer: an iPad with a trackpad may count as a computer.
 // On a tablet or a phone, the share window lets choose the folder. A computer downloads the file.

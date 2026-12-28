@@ -13,6 +13,7 @@ export function mailFor(kind: Kind, invoice: Invoice) {
       : [`Veuillez trouver ci-joint le devis n° ${invoice.number}, d’un montant de ${amount} T.T.C. Il est valable un mois.`, 'Pour l’accepter, il vous suffit de nous le renvoyer daté et signé.'],
   }[kind];
   return {
+    to: invoice.client.email,
     subject: `${WORDS[kind].name} ${invoice.number} - Champot Paysagiste`,
     text: [
       'Bonjour,',

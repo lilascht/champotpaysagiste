@@ -1,4 +1,4 @@
-import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, totals, type Client, type Invoice, type Line } from './invoice';
+import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, SAME_PLACE, totals, type Client, type Invoice, type Line } from './invoice';
 import { describe, plain } from './clients';
 import { reopenFile, showHome } from './home';
 import { askToPressAgain, drawPages, makeFile, showFile, takeReopened } from './output';
@@ -203,7 +203,7 @@ const readForm = (): Invoice => {
   return {
     number: value('number'),
     date: value('date'),
-    client: Object.fromEntries(Object.keys(NO_CLIENT).map((key) => [key, value(key)])) as Client,
+    client: Object.fromEntries(Object.keys(NO_CLIENT).map((key) => [key, key === 'place' ? '' : value(key)])) as Client,
     subject: value('subject'),
     place: value('place'),
     lines: [...(paymentOn.checked ? [readPayment()] : []), ...readLines(), ...(kind === 'devis' && yearlyOn.checked ? [readFlat()] : [])],
@@ -217,7 +217,7 @@ const blank = (): Invoice => ({
   date: today(),
   client: NO_CLIENT,
   subject: kind === 'facture' ? 'Maintenance des espaces verts.' : '',
-  place: 'Même adresse.',
+  place: SAME_PLACE,
   lines: [title(), { ...work(), priced: true, unit: 'U' }],
   deposit: '',
   advance: '',
@@ -226,7 +226,7 @@ const blank = (): Invoice => ({
 function show(invoice: Invoice) {
   const { client, lines, number, date, subject, place, deposit, advance = '' } = invoice;
   const rows = lines.filter((line) => !line.flat);
-  Object.entries({ number, date, subject, place, deposit, advance, ...client }).forEach(([id, value]) => ($(id).value = value));
+  Object.entries({ ...client, number, date, subject, place, deposit, advance }).forEach(([id, value]) => ($(id).value = value));
   groups.replaceChildren();
   const paid = periods.some((input) => input.value === rows[0]?.text) ? rows[0] : undefined;
   showPayment(paid);
@@ -284,6 +284,8 @@ function changed() {
   $('forget').hidden = !store.clients.some((c) => plain(c.name) === plain(invoice.client.name));
 }
 
+const samePlace = (place: string) => !place || /^meme adresse\W*$/.test(plain(place));
+
 const start = () => {
   // A new document is no longer the one being corrected.
   window.history.replaceState(null, '', `?doc=${kind}`);
@@ -327,7 +329,7 @@ function openList() {
 }
 
 function pick(client: Client) {
-  Object.entries(client).forEach(([id, value]) => ($(id).value = value));
+  Object.entries({ ...client, place: client.place || SAME_PLACE }).forEach(([id, value]) => ($(id).value = value));
   setError('name');
   closeList();
   changed();
@@ -442,7 +444,9 @@ async function create() {
   const before = invoice.number === store.created ? store.invoices.find((i) => i.number === invoice.number) : undefined;
   if (before?.signature) {
     const { signature, ...unsigned } = before;
-    if (JSON.stringify(unsigned) === JSON.stringify(invoice)) invoice.signature = signature;
+    // The email is not printed: adding it does not change what was signed.
+    const signed = { ...unsigned, client: { ...unsigned.client, email: invoice.client.email } };
+    if (JSON.stringify(signed) === JSON.stringify(invoice)) invoice.signature = signature;
     else if (!confirm('Ce devis est déjà signé. Vos changements effacent la signature : le client devra signer à nouveau. Continuer ?')) return;
   }
 
@@ -454,8 +458,8 @@ async function create() {
     // Correcting an older invoice does not change the next number.
     last: last && invoice.number === store.created && invoice.number !== last.number ? last : { number: invoice.number, date: invoice.date },
     // Correcting an old document without touching its client must not bring an old address back.
-    clients: JSON.stringify(before?.client) === JSON.stringify(invoice.client) ? store.clients
-      : [invoice.client, ...store.clients.filter((c) => plain(c.name) !== plain(invoice.client.name))],
+    clients: before?.place === invoice.place && JSON.stringify(before.client) === JSON.stringify(invoice.client) ? store.clients
+      : [{ ...invoice.client, place: samePlace(invoice.place) ? '' : invoice.place }, ...store.clients.filter((c) => plain(c.name) !== plain(invoice.client.name))],
     vat: priced.vat,
     created: invoice.number,
     invoices: corrected < 0 ? [invoice, ...store.invoices].slice(0, KEPT) : store.invoices.with(corrected, invoice),

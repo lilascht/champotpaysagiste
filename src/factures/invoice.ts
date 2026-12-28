@@ -1,7 +1,8 @@
 /** A title is a category: the work lines that follow belong to it. A work line before the first title is the payment ("Versement du mois"). Without a price, a work line keeps its quantity, which is optional. The yearly price of a quote is a "flat" line, always the last one. */
 export type Line = { kind: 'title' | 'work'; text: string; priced?: boolean; flat?: boolean; unit: string; qty: string; price: string; vat: 10 | 20 };
-/** Also gives the fields missing from clients saved by an earlier version. */
-export const NO_CLIENT = { name: '', extraName: '', address: '', poBox: '', postalCode: '', city: '' };
+/** Also gives the fields missing from clients saved by an earlier version. The place is the usual one of the client, empty when it is their address: a document keeps its own in "place". */
+export const NO_CLIENT = { name: '', extraName: '', address: '', poBox: '', postalCode: '', city: '', email: '', place: '' };
+export const SAME_PLACE = 'Même adresse.';
 export type Client = typeof NO_CLIENT;
 /** An SVG path, its size and the day it was drawn. */
 export type Signature = { path: string; width: number; height: number; date: string };
