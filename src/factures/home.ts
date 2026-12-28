@@ -102,6 +102,9 @@ export function showHome() {
       : store.last ? `Prochain numéro : ${nextNumber(store.last.number)}` : '';
   });
 
+  const people = stores[0].clients.length;
+  $('card-clients').textContent = people ? `${people} client${people > 1 ? 's' : ''}` : 'Ajouter ou importer';
+
   // Newest date first. Documents of the same day and kind stay in the order they were created.
   const rows = stores
     .flatMap(({ kind, invoices }) => invoices.map((invoice) => ({ kind, invoice })))

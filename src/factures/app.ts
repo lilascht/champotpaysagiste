@@ -1,7 +1,8 @@
 import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, totals, type Client, type Invoice, type Line } from './invoice';
-import { mergeClients, plain, readClients, readText } from './clients';
+import { describe, plain } from './clients';
 import { reopenFile, showHome } from './home';
 import { askToPressAgain, drawPages, makeFile, showFile, takeReopened } from './output';
+import { showPeople } from './people';
 import { CLIENTS_KEY, readStore, writeStore, type Store } from './store';
 import { KINDS, WORDS, type Kind } from './words';
 
@@ -293,8 +294,6 @@ const start = () => {
 
 // --- Client suggestions
 
-const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim()].filter(Boolean).join(', ');
-
 let matches: Client[] = [];
 let active = -1;
 
@@ -361,54 +360,6 @@ $('forget').addEventListener('click', () => {
   changed();
   nameInput.focus();
 });
-
-// --- Client import
-
-const importer = $<HTMLDialogElement>('import');
-const importText = $<HTMLTextAreaElement>('import-text');
-
-function previewImport(message = '') {
-  const found = readClients(importText.value);
-  const { added, updated } = mergeClients(store.clients, found);
-  const count = (n: number, one: string, many: string) => (n ? `${n} ${n > 1 ? many : one}` : '');
-  const summary = message
-    || [count(added, 'nouveau client', 'nouveaux clients'), count(updated, 'client mis à jour', 'clients mis à jour')].filter(Boolean).join(', ');
-  const items = found.slice(0, 3).map(describe);
-  if (found.length > 3) items.push(`et ${found.length - 3} de plus`);
-  const ul = document.createElement('ul');
-  ul.append(...items.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
-  $('import-preview').replaceChildren(
-    ...(summary ? [Object.assign(document.createElement('p'), { textContent: summary })] : []),
-    ...(items.length ? [ul] : []),
-  );
-  $<HTMLButtonElement>('import-save').disabled = !found.length;
-}
-
-$('open-import').addEventListener('click', () => {
-  importText.value = '';
-  previewImport();
-  importer.showModal();
-});
-importText.addEventListener('input', () => previewImport());
-$('import-pick').addEventListener('click', () => $('import-file').click());
-$('import-file').addEventListener('change', async () => {
-  const input = $('import-file');
-  const [chosen] = input.files!;
-  input.value = '';
-  if (!chosen) return;
-  const text = await readText(chosen);
-  // An Excel workbook is a ZIP file, not text.
-  const readable = !text.includes('\0') && !text.startsWith('PK');
-  importText.value = readable ? text : '';
-  previewImport(readable ? '' : 'Ce fichier n’est pas un CSV. Dans Excel, copiez les cellules et collez-les ici, ou enregistrez le fichier au format CSV.');
-});
-$('import-save').addEventListener('click', () => {
-  save({ clients: mergeClients(store.clients, readClients(importText.value)).clients });
-  importer.close();
-  changed();
-  nameInput.focus();
-});
-$('import-close').addEventListener('click', () => importer.close());
 
 // --- Checks
 
@@ -502,7 +453,9 @@ async function create() {
   save({
     // Correcting an older invoice does not change the next number.
     last: last && invoice.number === store.created && invoice.number !== last.number ? last : { number: invoice.number, date: invoice.date },
-    clients: [invoice.client, ...store.clients.filter((c) => plain(c.name) !== plain(invoice.client.name))],
+    // Correcting an old document without touching its client must not bring an old address back.
+    clients: JSON.stringify(before?.client) === JSON.stringify(invoice.client) ? store.clients
+      : [invoice.client, ...store.clients.filter((c) => plain(c.name) !== plain(invoice.client.name))],
     vat: priced.vat,
     created: invoice.number,
     invoices: corrected < 0 ? [invoice, ...store.invoices].slice(0, KEPT) : store.invoices.with(corrected, invoice),
@@ -568,7 +521,10 @@ network();
 // Reloading, for an update for example, keeps what is on screen, even a document being corrected.
 const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
 const keep = address.has('corriger') || visit?.type === 'reload';
-if (!chosen) {
+if (!chosen && address.has('clients')) {
+  showPeople();
+  addEventListener('pageshow', (e) => e.persisted && showPeople());
+} else if (!chosen) {
   showHome();
   reopenFile();
   // Coming back with the browser's button can show an old list.

@@ -2,6 +2,15 @@ import { NO_CLIENT, type Client } from './invoice';
 
 export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
+export const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim()].filter(Boolean).join(', ');
+
+/** What to sort by: the part in capitals, as in "Mr & Mme Jean DUPONT", or else the last word. */
+export function surname(name: string) {
+  const words = name.split(/\s+/).filter((word) => !/^(m|mr|mrs|mme|mlle|et|&|ou)\.?$/i.test(word));
+  const first = words.findIndex((word) => /\p{Lu}{2}/u.test(word) && word === word.toUpperCase());
+  return first < 0 ? `${words.at(-1) ?? ''} ${name}` : words.slice(first).join(' ');
+}
+
 /** Splits a table copied from a spreadsheet or read from a CSV file, quotes included. */
 function table(text: string) {
   const mark = ['\t', ';', ','].find((c) => text.includes(c)) ?? '\t';

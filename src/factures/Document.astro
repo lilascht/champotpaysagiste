@@ -8,9 +8,10 @@ import logo from '../assets/logo-lavande-massif.png';
 
 const image = await getImage({ src: logo, format: 'png', width: 640 });
 const cards = [
-  { kind: 'facture', name: 'Facture', icon: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7' },
-  { kind: 'devis', name: 'Devis', icon: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3' },
-  { kind: 'avoir', name: 'Avoir', icon: 'M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5v1' },
+  { kind: 'facture', href: '?doc=facture', name: 'Facture', icon: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7' },
+  { kind: 'devis', href: '?doc=devis', name: 'Devis', icon: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3' },
+  { kind: 'avoir', href: '?doc=avoir', name: 'Avoir', icon: 'M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5v1' },
+  { kind: 'clients', href: '?clients', name: 'Gérer mes clients', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-4 2.5-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6M18 14.5c2.3.8 3.5 2.5 3.5 5.5' },
 ];
 ---
 
@@ -32,12 +33,14 @@ const cards = [
     <script is:inline>
       // Before anything is drawn, so that the home screen does not flash.
       if (/[?&]doc=(facture|avoir|devis)(&|$)/.test(location.search)) document.documentElement.classList.add('doc');
+      else if (/[?&]clients([&=]|$)/.test(location.search)) document.documentElement.classList.add('people');
     </script>
   </head>
   <body>
     <header>
       <img id="logo" src={image.src} width="640" height="304" alt="Champot Paysagiste" />
       <a class="link in-doc" href="/factures/"><Icon name="back" />Changer</a>
+      <a class="link in-people" href="/factures/"><Icon name="back" />Accueil</a>
     </header>
 
     <main>
@@ -47,9 +50,9 @@ const cards = [
 
       <div id="home">
         <h1>Que voulez-vous faire&nbsp;?</h1>
-        <nav aria-label="Documents">
-          {cards.map(({ kind, name, icon }) => (
-            <a class="card" href={`?doc=${kind}`}>
+        <nav aria-label="Menu">
+          {cards.map(({ kind, href, name, icon }) => (
+            <a class="card" href={href}>
               <svg viewBox="0 0 24 24" width="50" height="50" aria-hidden="true"><path d={icon} /></svg>
               <span><strong>{name}</strong><small id={`card-${kind}`}></small></span>
               <svg viewBox="0 0 12 20" width="11" height="18" aria-hidden="true"><path d="m3 3 6 7-6 7" /></svg>
@@ -63,10 +66,25 @@ const cards = [
             <input type="search" id="search" aria-label="Rechercher un document" placeholder="Client, numéro, travaux, date…" enterkeyhint="search" autocomplete="off" />
           </div>
           <p class="hint" id="search-count" role="status"></p>
-          <ul id="history-list"></ul>
-          <button type="button" id="history-more"><Icon name="plus" />Voir plus</button>
+          <ul class="rows" id="history-list"></ul>
+          <button type="button" class="more" id="history-more"><Icon name="plus" />Voir plus</button>
         </section>
         <button type="button" class="link danger" id="erase" hidden><Icon name="bin" />Tout effacer</button>
+      </div>
+
+      <div class="in-people">
+        <h1>Mes clients</h1>
+        <div class="actions people-actions">
+          <button type="button" class="primary" id="person-add"><Icon name="plus" />Ajouter un client</button>
+          <button type="button" id="open-import"><Icon name="people" />Importer une liste</button>
+        </div>
+        <div class="search" id="people-tools">
+          <Icon name="search" />
+          <input type="search" id="people-search" aria-label="Rechercher un client" placeholder="Nom, adresse, ville…" enterkeyhint="search" autocomplete="off" />
+        </div>
+        <p class="hint" id="people-count" role="status"></p>
+        <ul class="rows" id="people-list"></ul>
+        <button type="button" class="more" id="people-more"><Icon name="plus" />Voir plus</button>
       </div>
 
       <form class="in-doc" id="form" novalidate autocomplete="off">
@@ -93,7 +111,6 @@ const cards = [
         <section>
           <div class="heading">
             <h2>Client</h2>
-            <button type="button" class="link" id="open-import"><Icon name="people" />Importer des clients</button>
           </div>
           <div class="field combo">
             <label for="name">Nom</label>
@@ -267,6 +284,51 @@ const cards = [
       </div>
     </template>
 
+    <template id="person-row">
+      <li>
+        <p><strong></strong><span></span></p>
+        <button type="button" class="link"><Icon name="edit" />Modifier</button>
+        <button type="button" class="link danger"><Icon name="bin" /></button>
+      </li>
+    </template>
+
+    <dialog id="person" aria-labelledby="person-title">
+      <h2 id="person-title"></h2>
+      <form id="person-form" novalidate autocomplete="off">
+        <div class="field">
+          <label for="person-name">Nom</label>
+          <input id="person-name" autocapitalize="words" aria-describedby="person-name-error" />
+          <p class="error" id="person-name-error"></p>
+        </div>
+        <div class="field">
+          <label for="person-extraName">Entreprise</label>
+          <input id="person-extraName" autocapitalize="words" />
+        </div>
+        <div class="field">
+          <label for="person-address">Adresse</label>
+          <input id="person-address" />
+        </div>
+        <div class="field">
+          <label for="person-poBox">Boîte postale</label>
+          <input id="person-poBox" autocapitalize="characters" />
+        </div>
+        <div class="pair postal">
+          <div class="field">
+            <label for="person-postalCode">Code postal</label>
+            <input id="person-postalCode" inputmode="numeric" maxlength="5" />
+          </div>
+          <div class="field">
+            <label for="person-city">Ville</label>
+            <input id="person-city" autocapitalize="words" />
+          </div>
+        </div>
+        <div class="person-actions">
+          <button type="button" class="quiet" id="person-close"><Icon name="close" />Annuler</button>
+          <button class="primary"><Icon name="check" />Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="import" aria-labelledby="import-title">
       <h2 id="import-title">Importer des clients</h2>
       <p id="import-help">Copiez vos clients depuis Excel ou Google Sheets, puis collez-les ici. Colonnes : nom, adresse, code postal, ville. Avec des titres en première ligne, vous pouvez ajouter « Entreprise » et « Boîte postale ».</p>
@@ -389,7 +451,7 @@ const cards = [
   .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .link .icon { width: 18px; height: 18px; }
   .link { gap: 6px; border: 0; border-radius: 4px; padding: 8px 0; min-height: 44px; font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
-  :root:not(.doc) .in-doc, .doc #home { display: none; }
+  :root:not(.doc) .in-doc, :root:not(.people) .in-people, .doc #home, .people #home { display: none; }
   .card { display: grid; grid-template-columns: 50px 1fr 11px; gap: 16px; align-items: center; margin-bottom: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fffef8; color: inherit; text-decoration: none; }
   .card:hover { border-color: var(--ink); }
   .card svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
@@ -442,13 +504,18 @@ const cards = [
   dialog[open] { display: grid; gap: 10px; }
   dialog h2 { margin: 0; }
   dialog p { margin-bottom: 8px; }
-  #history-list { list-style: none; margin: 0; padding: 0; }
-  #history-list li { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
-  #history-list p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-  #history-list span, #history-list small { display: block; font-size: 15px; }
-  #history-more { margin-top: 12px; }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .rows p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+  .rows span, .rows small { display: block; font-size: 15px; }
+  .more { margin-top: 12px; }
+  .people main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+  .people-actions { margin: 0 0 20px; }
+  #people-count { margin: 0 0 10px; }
+  #person { width: min(560px, calc(100vw - 32px)); grid-template-columns: minmax(0, 1fr); }
+  .person-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .danger { color: var(--error); }
-  #history-list .danger { min-width: 44px; margin-right: -13px; }
+  .rows .danger { min-width: 44px; margin-right: -13px; }
   #erase { margin-top: 28px; }
   .primary.erase { background: var(--error); border-color: var(--error); color: #fff; }
   .search { position: relative; margin-bottom: 12px; }
@@ -482,11 +549,11 @@ const cards = [
     #sign-title { font-size: 20px; letter-spacing: -.01em; }
     #sign-dialog { padding-inline: 14px; }
     #sign-dialog button { padding-inline: 14px; }
-    #history-list li { flex-wrap: wrap; gap: 8px 16px; }
-    #history-list p { flex-basis: 100%; }
-    #history-list .danger { margin-left: auto; }
-    #history-list button { gap: 6px; }
-    #history-list button:not(.link) { padding-inline: 13px; }
+    .rows li { flex-wrap: wrap; gap: 8px 16px; }
+    .rows p { flex-basis: 100%; }
+    .rows .danger { margin-left: auto; }
+    .rows button { gap: 6px; }
+    .rows button:not(.link) { padding-inline: 13px; }
     .bar button span, #create .icon { display: none; }
     .bar output { font-size: 25px; }
     #preview { padding-inline: 13px; }
