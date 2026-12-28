@@ -395,6 +395,8 @@ const cards = [
           <button type="button" id="share"><Icon name="mail" />Envoyer par mail</button>
           <button type="button" id="convert" hidden><Icon name="file" />Transformer en facture</button>
           <button type="button" id="next"><Icon name="plus" /><b data-say="Faire {another}"></b></button>
+        </div>
+        <div class="step">
           <button type="button" id="finish"><Icon name="check" /><b></b></button>
         </div>
         <div class="links">
@@ -572,6 +574,9 @@ const cards = [
   #done-side .links { justify-content: center; }
   .step { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
   .step h3 { margin: 0; }
+  /* The last step, in another green than the first ones. */
+  #finish.end { min-height: 54px; background: #2f7a3e; border-color: #2f7a3e; color: #fff; }
+  #finish.end:hover { background: #256332; }
   #done-pages { padding: 16px; background: #d9dccb; }
   #done-pages svg { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--line); }
   #done-pages svg + svg { margin-top: 14px; }

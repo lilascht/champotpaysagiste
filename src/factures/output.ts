@@ -76,6 +76,7 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   $('done-pages').setAttribute('aria-label', `Pages ${words.of}`);
   $('next').hidden = $('edit').hidden = old;
   $('finish').querySelector('b')!.textContent = old ? 'Fermer' : `Fermer et enregistrer ${words.the}`;
+  $('finish').classList.toggle('end', !old);
   const toSign = kind === 'devis' && !invoice.signature;
   $('sign-step').hidden = !toSign;
   $('sign-again').hidden = !invoice.signature;
