@@ -42,7 +42,7 @@ const cards = [
 
     <main>
       <OfflineApp />
-      <p id="offline" class="note" hidden>Vous êtes hors ligne. Vous pouvez travailler normalement.</p>
+      <p id="offline" class="note" role="status" hidden>Vous êtes hors ligne. Vous pouvez travailler normalement.</p>
       <p id="storage" class="note" role="alert" hidden>Cet appareil n’a pas pu enregistrer les données. Gardez bien le PDF et notez son numéro.</p>
 
       <div id="home">
@@ -58,8 +58,13 @@ const cards = [
         </nav>
         <section id="history" hidden>
           <h2>Derniers documents</h2>
+          <div class="search">
+            <Icon name="search" />
+            <input type="search" id="search" aria-label="Rechercher un document" placeholder="Client, numéro, travaux, date…" enterkeyhint="search" autocomplete="off" />
+          </div>
+          <p class="hint" id="search-count" role="status"></p>
           <ul id="history-list"></ul>
-          <button type="button" id="history-more"><Icon name="list" />Tout voir</button>
+          <button type="button" id="history-more"><Icon name="plus" />Voir plus</button>
         </section>
       </div>
 
@@ -196,7 +201,7 @@ const cards = [
         </section>
 
         <div class="bar">
-          <p><span data-say="{due}"></span> <output id="due">0,00 €</output></p>
+          <p><span data-say="{due}"></span> <output id="due" aria-live="off">0,00 €</output></p>
           <button type="button" id="preview" data-label="Voir l’aperçu {of}">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
             <span>Aperçu</span>
@@ -210,12 +215,12 @@ const cards = [
       <li class="work">
         <div class="field">
           <label data-name></label>
-          <textarea data-key="text" rows="2"></textarea>
+          <textarea data-key="text" rows="2" aria-describedby="lines-error"></textarea>
         </div>
-        <div class="numbers">
+        <div class="numbers" role="group">
           <div class="field">
             <label>Quantité</label>
-            <input data-key="qty" inputmode="decimal" />
+            <input data-key="qty" inputmode="decimal" aria-describedby="lines-error" />
           </div>
           <div class="field">
             <label>Unité</label>
@@ -230,7 +235,7 @@ const cards = [
           </div>
           <div class="field" data-price>
             <label>Prix H.T. (€)</label>
-            <input data-key="price" inputmode="decimal" />
+            <input data-key="price" inputmode="decimal" aria-describedby="lines-error" />
           </div>
           <div class="field" data-price>
             <label>T.V.A.</label>
@@ -285,7 +290,7 @@ const cards = [
 
     <dialog id="done" aria-labelledby="done-title">
       <h2 id="done-title"></h2>
-      <p id="done-text"></p>
+      <p id="done-text" role="status"></p>
       <button type="button" class="primary" id="sign" hidden><Icon name="sign" /><b></b></button>
       <button type="button" class="primary" id="share"><Icon name="mail" />Préparer le mail</button>
       <a class="primary" id="download"><Icon name="download" />Télécharger le PDF</a>
@@ -302,7 +307,7 @@ const cards = [
       <div id="sign-pages" tabindex="0" role="region" aria-label="Pages du devis"></div>
       <div id="pad-box">
         <p id="pad-hint">Bon pour accord. Signez ici.</p>
-        <svg id="pad" role="img" aria-label="Case de signature"></svg>
+        <svg id="pad" role="img" aria-label="Case de signature, à remplir au doigt, au stylet ou à la souris"></svg>
       </div>
       <div class="sign-actions">
         <button type="button" id="sign-clear"><Icon name="eraser" />Effacer</button>
@@ -324,10 +329,10 @@ const cards = [
 </html>
 
 <style is:global>
-  :root { --paper: #f8f6e8; --ink: #103e2b; --moss: #536b2a; --leaf: #e2edaf; --lime: #ddf978; --petal: #ff9564; --line: #103e2b66; --error: #a32710; }
+  :root { --paper: #f8f6e8; --ink: #103e2b; --moss: #536b2a; --leaf: #e2edaf; --lime: #ddf978; --petal: #ff9564; --line: #103e2b66; --edge: #103e2b99; --soft: #5b685f; --error: #a32710; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-block: 90px 110px; }
   body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 var(--text); }
   header, main { max-width: 760px; margin: auto; padding-inline: 20px; }
   header { display: flex; align-items: flex-end; justify-content: space-between; padding-top: calc(16px + env(safe-area-inset-top)); }
@@ -341,11 +346,11 @@ const cards = [
 
   .field { min-width: 0; margin-bottom: 14px; }
   label { display: block; font-weight: 650; font-size: 15px; margin-bottom: 5px; }
-  input, select, textarea { width: 100%; min-height: 50px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: #fffef8; color: var(--ink); font: 17px/1.5 var(--text); appearance: none; }
+  input, select, textarea { width: 100%; min-height: 50px; padding: 11px 13px; border: 1px solid var(--edge); border-radius: 10px; background: #fffef8; color: var(--ink); font: 17px/1.5 var(--text); appearance: none; }
   textarea { display: block; resize: none; field-sizing: content; min-height: 76px; }
   select { padding-right: 32px; background: #fffef8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23103e2b' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat right 12px center / 12px; }
   ::placeholder { color: #5c7164; opacity: 1; }
-  :focus-visible { outline: 3px solid var(--petal); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   [aria-invalid=true] { border: 2px solid var(--error); }
   .hint { font-size: 15px; margin-top: 5px; }
   label + .hint { margin: -5px 0 5px; }
@@ -373,7 +378,8 @@ const cards = [
   .card svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
   .card svg:first-child { padding: 11px; border-radius: 12px; background: var(--leaf); }
   .card strong { display: block; font: 400 26px/1.15 var(--display); letter-spacing: -.02em; }
-  .card small { font-size: 15px; }
+  .card small { font-size: 15px; color: var(--soft); }
+  .card small:empty { display: none; }
   #home h1 { font-size: clamp(24px, 7.8vw, 54px); }
   #history { margin-top: 24px; }
   a.link { color: inherit; font-weight: 650; line-height: 1.75; }
@@ -424,6 +430,10 @@ const cards = [
   #history-list p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
   #history-list span, #history-list small { display: block; font-size: 15px; }
   #history-more { margin-top: 12px; }
+  .search { position: relative; margin-bottom: 12px; }
+  .search .icon { position: absolute; left: 14px; top: 15px; pointer-events: none; }
+  .search input { padding-left: 46px; }
+  #search-count { margin: 0 0 10px; }
   #import { width: min(620px, calc(100vw - 32px)); }
   #import .field { margin: 0; }
   #import-text { height: 160px; field-sizing: fixed; overflow: auto; font-size: 16px; }

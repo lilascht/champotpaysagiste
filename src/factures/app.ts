@@ -5,7 +5,7 @@ import { drawPages, makeFile, showFile } from './output';
 import { CLIENTS_KEY, readStore, writeStore, type Store } from './store';
 import { KINDS, WORDS, type Kind } from './words';
 
-const KEPT = 50;
+const KEPT = 200;
 const address = new URLSearchParams(location.search);
 /** The document in the address, such as ?doc=devis. Without one, the page shows the home screen. */
 const chosen = KINDS.find((name) => name === address.get('doc'));
@@ -93,7 +93,11 @@ const periods = [...payment.querySelectorAll<HTMLInputElement>('[name=period]')]
   const li = copy('work');
   li.querySelector('.foot')!.replaceChildren(li.querySelector('.foot p')!);
   $('payment-fields').append(li.querySelector('.numbers')!, li.querySelector('.foot')!);
-  payment.querySelectorAll<HTMLElement>('[data-key]').forEach(link);
+  payment.querySelectorAll<HTMLElement>('[data-key]').forEach((input) => {
+    link(input);
+    input.setAttribute('aria-describedby', 'payment-error');
+  });
+  payment.querySelector('.numbers')!.setAttribute('aria-label', 'Versement');
 }
 
 const readPayment = (): Line => ({
@@ -244,7 +248,17 @@ function changed() {
   [...groups.children].forEach((group, i) => {
     group.querySelector('label')!.textContent = `Catégorie ${i + 1}`;
     group.setAttribute('aria-label', `Catégorie ${i + 1}`);
-    group.querySelectorAll('[data-name]').forEach((label, j) => (label.textContent = `Ligne ${j + 1}`));
+    group.querySelector('[data-add]')!.setAttribute('aria-label', `Ajouter une ligne à la catégorie ${i + 1}`);
+    group.querySelector('[data-remove-group]')!.setAttribute('aria-label', `Supprimer la catégorie ${i + 1}`);
+    // Several lines have the same buttons and fields: a screen reader needs to know which line they are about.
+    group.querySelectorAll('li').forEach((li, j) => {
+      const name = `Ligne ${j + 1}`;
+      li.querySelector('[data-name]')!.textContent = name;
+      li.querySelector('.numbers')!.setAttribute('aria-label', name);
+      li.querySelector('[data-remove]')!.setAttribute('aria-label', `Supprimer la ligne ${j + 1}`);
+      const priced = li.querySelector('[data-priced]')!;
+      priced.setAttribute('aria-label', `${priced.textContent!.trim()}, ligne ${j + 1}`);
+    });
   });
   workItems().forEach((li) => (li.querySelector('[data-total]')!.textContent = `${money(lineTotal(readWork(li)) ?? 0)} €`));
   if (paymentOn.checked) payment.querySelector('[data-total]')!.textContent = `${money(lineTotal(readPayment()) ?? 0)} €`;
@@ -261,6 +275,7 @@ function changed() {
   ]));
   $('due').textContent = `${money(sum.due)} €`;
 
+  document.title = `${chosen ? words.name : 'Factures'} | Champot Paysagiste`;
   $('title').textContent = store.created ? `${words.name} ${store.created}` : words.fresh;
   $('number-hint').textContent = store.last
     ? `${words.last} : ${store.last.number}, le ${shortDate(store.last.date)}`

@@ -9,7 +9,7 @@ const node = (name: string, attributes: Record<string, string | number>, text = 
 
 /** Draws one page of the invoice on screen. Phones cannot all show a PDF inside a page, but they all show SVG. */
 export function drawPage(shapes: Shape[], logo: string, label: string) {
-  const svg = node('svg', { viewBox: '0 0 595 842', role: 'img', 'aria-label': label });
+  const svg = node('svg', { viewBox: '0 0 595 842', role: 'group', 'aria-label': label });
   svg.append(...shapes.map((shape) => {
     if (shape.type === 'image') return node('image', { href: logo, x: shape.x, y: shape.y, width: shape.width, height: shape.height });
     if (shape.type === 'line') return node('line', { x1: shape.x1, y1: shape.y1, x2: shape.x2, y2: shape.y2, stroke: '#0f2117', 'stroke-width': shape.stroke });

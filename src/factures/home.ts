@@ -1,10 +1,11 @@
+import { plain } from './clients';
 import { money, nextNumber, totals, type Invoice } from './invoice';
 import { makeFile, showFile } from './output';
 import { readStore, unfinished, writeStore } from './store';
 import { KINDS, WORDS, type Kind } from './words';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const SHOWN = 5;
+const STEP = 10;
 
 async function getAgain(kind: Kind, invoice: Invoice) {
   try {
@@ -32,7 +33,7 @@ function row(kind: Kind, invoice: Invoice) {
   const name = `${WORDS[kind].name} ${invoice.number}`;
   li.querySelector('strong')!.textContent = name;
   li.querySelector('span')!.textContent = invoice.client.name;
-  li.querySelector('small')!.textContent = `${invoice.date.split('-').reverse().join('/')}, ${money(totals(invoice).due)} €${invoice.signature ? ', signé' : ''}`;
+  li.querySelector('small')!.textContent = `${invoice.date.split('-').reverse().join('/')}, ${`${money(totals(invoice).due)} €`.replaceAll(' ', '\u00a0')}${invoice.signature ? ', signé' : ''}`;
   const [pdf, edit] = li.querySelectorAll('button');
   pdf.setAttribute('aria-label', `PDF, ${name}`);
   edit.setAttribute('aria-label', `Corriger, ${name}`);
@@ -41,26 +42,49 @@ function row(kind: Kind, invoice: Invoice) {
   return li;
 }
 
+/** Everything written in a document, to search in it. */
+function textOf(kind: Kind, invoice: Invoice) {
+  const { number, date, client, subject, place, lines, signature } = invoice;
+  const [y, m, d] = date.split('-').map(Number);
+  const month = date && new Date(y, m - 1, d).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  return plain([
+    WORDS[kind].name, number, date.split('-').reverse().join('/'), month, ...Object.values(client), subject, place,
+    ...lines.map((line) => line.text), money(totals(invoice).due), signature ? 'signé' : '',
+  ].join(' '));
+}
+
 export function showHome() {
   const stores = KINDS.map((kind) => ({ kind, ...readStore(kind) }));
   stores.forEach((store) => {
     $(`card-${store.kind}`).textContent = unfinished(store)
       ? `En cours : ${store.draft!.client.name || 'sans client'}`
-      : store.last ? `Prochain numéro : ${nextNumber(store.last.number)}` : 'Aucun pour le moment';
+      : store.last ? `Prochain numéro : ${nextNumber(store.last.number)}` : '';
   });
 
   // Newest date first. Documents of the same day and kind stay in the order they were created.
   const rows = stores
     .flatMap(({ kind, invoices }) => invoices.map((invoice) => ({ kind, invoice })))
     .sort((a, b) => b.invoice.date.localeCompare(a.invoice.date));
-  const fill = (count: number) => {
-    $('history-list').replaceChildren(...rows.slice(0, count).map(({ kind, invoice }) => row(kind, invoice)));
-    $('history-more').hidden = rows.length <= count;
+  const search = $<HTMLInputElement>('search');
+  const texts = rows.map(({ kind, invoice }) => textOf(kind, invoice));
+  let shown = STEP;
+  const fill = () => {
+    const words = plain(search.value).split(/\s+/).filter(Boolean);
+    const found = rows.filter((_, i) => words.every((word) => texts[i].includes(word)));
+    $('history-list').replaceChildren(...found.slice(0, shown).map(({ kind, invoice }) => row(kind, invoice)));
+    $('history-more').hidden = found.length <= shown;
+    $('search-count').textContent = !words.length ? '' : !found.length ? 'Aucun document trouvé.' : `${found.length} document${found.length > 1 ? 's' : ''} trouvé${found.length > 1 ? 's' : ''}`;
   };
   $('history').hidden = !rows.length;
-  $('history-more').onclick = () => {
-    fill(rows.length);
-    $('history-list').children[SHOWN].querySelector('button')!.focus();
+  search.oninput = () => {
+    shown = STEP;
+    fill();
   };
-  fill(SHOWN);
+  $('history-more').onclick = () => {
+    const first = shown;
+    shown += STEP;
+    fill();
+    $('history-list').children[first].querySelector('button')!.focus();
+  };
+  fill();
 }

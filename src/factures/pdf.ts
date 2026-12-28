@@ -46,6 +46,7 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
   const tableBottom = quote ? 594 : 672;
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${documentName} ${invoice.number}`);
+  pdf.setLanguage('fr-FR');
   pdf.setAuthor('SARL Champot Paysagiste');
   // Comic Relief is the free font with the proportions of Comic Sans MS, used on the client's invoices.
   pdf.registerFontkit(fontkit);
