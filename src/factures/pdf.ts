@@ -2,7 +2,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import { business } from '../data/business';
 import { WORDS, type Kind } from './words';
-import { lineTotal, money, numbered, parse, totals, type Invoice, type Line } from './invoice';
+import { lineTotal, money, numbered, parse, quantity, totals, type Invoice, type Line } from './invoice';
 
 const HEIGHT = 842;
 const LEFT = 45;
@@ -164,8 +164,6 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
     }
     const start = top - 10;
     clauses.set(page, [start, start + height]);
-    horizontal(page, LEFT, RIGHT, start);
-    horizontal(page, LEFT, RIGHT, start + height);
     const width = write(page, `${number}) CLAUSES PARTICULIÈRES`, LEFT + 6, start + 14, { font: bold });
     rule(page, LEFT + 6, start + 16, LEFT + 6 + width, start + 16, 0.7);
     lines.forEach((line, i) => write(page, line, LEFT + 6, start + 28 + i * 11, { size: 8.5 }));
@@ -186,7 +184,7 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
 
   const rows = numbered(invoice.lines.filter((line) => !line.flat));
   for (const line of rows) {
-    const qty = line.kind === 'work' ? parse(line.qty) : null;
+    const qty = line.kind === 'work' ? quantity(line.qty) : null;
     if (!line.text && qty === null) continue;
     const title = line.kind === 'title';
     const text = wrap(line.text, title ? bold : regular, 9.5, COLUMNS[1] - LEFT - 12);
@@ -206,7 +204,8 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
       const total = lineTotal(line);
       if (i === 0 && qty !== null) {
         write(page, line.unit, (COLUMNS[1] + COLUMNS[2]) / 2, top, { align: 'center' });
-        write(page, money(qty), COLUMNS[3] - 5, top, { align: 'right' });
+        const size = Math.min(9.5, (9.5 * (COLUMNS[3] - COLUMNS[2] - 8)) / regular.widthOfTextAtSize(qty, 9.5));
+        write(page, qty, COLUMNS[3] - 5, top, { align: 'right', size });
       }
       if (i === 0 && total !== null) {
         write(page, money(parse(line.price)!), COLUMNS[4] - 5, top, { align: 'right' });

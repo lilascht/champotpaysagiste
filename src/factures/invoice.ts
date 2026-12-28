@@ -28,6 +28,14 @@ export const parse = (value: string) => {
 export const money = (cents: number) =>
   (cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\s/g, ' ');
 
+/** A quantity as printed: "3" gives "3,00" and a range such as "3 à 4" stays as typed. Null when it is empty or invalid. */
+export const quantity = (value: string) => {
+  const number = parse(value);
+  if (number !== null) return money(number);
+  const range = value.trim().match(/^(\d+(?:[.,]\d+)?)\s*(à|a|ou|-|\/)\s*(\d+(?:[.,]\d+)?)$/i);
+  return range && `${range[1]} ${range[2].toLowerCase() === 'ou' ? 'ou' : 'à'} ${range[3]}`.replaceAll('.', ',');
+};
+
 /** Total before tax in cents, or null for a line without a price. */
 export const lineTotal = (line: Line) => {
   const qty = parse(line.qty);

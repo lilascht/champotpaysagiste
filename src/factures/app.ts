@@ -1,4 +1,4 @@
-import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, totals, type Client, type Invoice, type Line } from './invoice';
+import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, totals, type Client, type Invoice, type Line } from './invoice';
 import { mergeClients, plain, readClients, readText } from './clients';
 import { showHome } from './home';
 import { drawPages, makeFile, showFile } from './output';
@@ -74,6 +74,8 @@ const readLines = () => [...groups.children].flatMap((group) => [
 
 function setPriced(li: Element, priced: boolean) {
   li.querySelectorAll<HTMLElement>('[data-price], .foot p').forEach((part) => (part.hidden = !priced));
+  // A line without a price also accepts "3 à 4", which the number keyboard cannot type.
+  field(li, 'qty').inputMode = priced ? 'decimal' : 'text';
   li.querySelector('[data-priced] b')!.textContent = priced ? 'Ligne sans prix' : 'Ajouter un prix';
 }
 
@@ -427,14 +429,16 @@ function check(invoice: Invoice) {
   test('flat-price', kind === 'devis' && yearlyOn.checked && parse($('flat-price').value) === null ? 'Entrez le total H.T. du forfait, par exemple 1600,00.' : '');
 
   let bad: HTMLElement | undefined;
+  let ranged = false;
   workItems().forEach((li) => {
     const line = readWork(li);
     const used = !!(line.text.trim() || line.qty.trim() || line.price.trim());
-    const wrong = { text: used && !line.text.trim(), qty: used && (line.priced || !!line.qty.trim()) && parse(line.qty) === null, price: used && line.priced && parse(line.price) === null };
+    const wrong = { text: used && !line.text.trim(), qty: used && (line.priced ? parse(line.qty) === null : !!line.qty.trim() && quantity(line.qty) === null), price: used && line.priced && parse(line.price) === null };
     const found = mark(li, wrong);
     bad ??= found;
+    if (wrong.qty && line.priced && quantity(line.qty) !== null) ranged = true;
   });
-  setError('lines', bad ? bad.dataset.key === 'text' ? 'Écrivez le texte de la ligne entourée en rouge, ou supprimez-la.' : 'Vérifiez la quantité ou le prix entouré en rouge.'
+  setError('lines', bad ? bad.dataset.key === 'text' ? 'Écrivez le texte de la ligne entourée en rouge, ou supprimez-la.' : ranged ? 'Avec un prix, la quantité doit être un seul nombre. Pour écrire « 3 à 4 », appuyez sur « Ligne sans prix ».' : 'Vérifiez la quantité ou le prix entouré en rouge.'
     : invoice.lines.some((l) => l.flat || lineTotal(l) !== null) ? '' : 'Ajoutez un prix sur au moins une ligne.');
   if ($('lines-error').textContent) first ??= bad ?? $('lines-error');
   test('advance', invoice.advance && parse(invoice.advance) === null ? 'Entrez un montant, par exemple 150,00.' : '');
