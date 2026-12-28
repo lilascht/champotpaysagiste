@@ -1,7 +1,8 @@
 import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, SAME_PLACE, totals, type Client, type Invoice, type Line } from './invoice';
 import { describe, plain } from './clients';
+import { takeNote } from './convert';
 import { reopenFile, showHome } from './home';
-import { askToPressAgain, drawPages, makeFile, showFile, takeReopened } from './output';
+import { askToPressAgain, canLeave, drawPages, makeFile, showFile, takeReopened } from './output';
 import { showPeople } from './people';
 import { CLIENTS_KEY, readStore, writeStore, type Store } from './store';
 import { KINDS, WORDS, type Kind } from './words';
@@ -290,6 +291,7 @@ const start = () => {
   // A new document is no longer the one being corrected.
   window.history.replaceState(null, '', `?doc=${kind}`);
   save({ created: undefined });
+  $('from-quote').textContent = '';
   show(blank());
   scrollTo(0, 0);
 };
@@ -488,6 +490,7 @@ form.addEventListener('submit', async (e) => {
 });
 
 $('next').addEventListener('click', () => {
+  if (!canLeave()) return;
   done.close();
   start();
 });
@@ -535,6 +538,8 @@ if (!chosen && address.has('clients')) {
   addEventListener('pageshow', (e) => e.persisted && showHome());
 } else if (store.draft && (!store.created || keep)) show({ ...store.draft, number: store.draft.number || blank().number });
 else start();
+
+if (kind === 'facture' && chosen) $('from-quote').textContent = takeNote();
 
 // The page was reloaded to share again: the document that was just created comes back.
 if (chosen) {

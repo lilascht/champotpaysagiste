@@ -1,3 +1,4 @@
+import { toInvoice } from './convert';
 import { money, totals, type Invoice } from './invoice';
 import { mailFor } from './mail';
 import { drawInvoice } from './pdf';
@@ -31,23 +32,30 @@ export async function drawPages(kind: Kind, invoice: Invoice) {
 }
 
 /** The one to keep, with fields that can be changed, and the one to send, which cannot. */
-let files: { keep: File; send: File };
+let files: { keep: File; send: File; pages: Element[] };
+/** The PDF on screen was not saved yet. */
+let unsaved = false;
 // Touch points tell an iPad from a Mac, even with a trackpad.
 const isApple = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 let mail: ReturnType<typeof mailFor>;
 let shown: { kind: Kind; number: string };
+let fromList = false;
 
 export async function makeFile(kind: Kind, invoice: Invoice) {
   const fileName = `${WORDS[kind].name} ${invoice.number} ${invoice.client.name}${invoice.signature ? ' signé' : ''}`.replace(/[\\/:*?"<>|]+/g, '-');
   const make = async (editable: boolean) => {
-    const { pdf } = await draw(kind, invoice, editable);
+    const { pdf, pages } = await draw(kind, invoice, editable);
     // The fields already look right: the library would draw them again with another font.
     const bytes = await pdf.save({ updateFieldAppearances: false });
-    return new File([bytes as BlobPart], `${fileName}.pdf`, { type: 'application/pdf' });
+    return { file: new File([bytes as BlobPart], `${fileName}.pdf`, { type: 'application/pdf' }), pages };
   };
-  const send = await make(false);
+  const { file: send, pages } = await make(false);
   // What the client signed must not change afterwards.
-  files = { send, keep: invoice.signature ? send : await make(true) };
+  files = {
+    send,
+    keep: invoice.signature ? send : (await make(true)).file,
+    pages: pages.map((shapes, i) => drawPage(shapes, logo, `Page ${i + 1} sur ${pages.length}`)),
+  };
 }
 
 /** Offers the last file made, and lets the client sign a quote: "keep" saves it once signed. From the list of old documents, there is nothing to correct or to start again. */
@@ -60,16 +68,24 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   mail = mailFor(kind, invoice);
   shown = { kind, number: invoice.number };
   problem();
+  saved();
+  unsaved = !old;
+  fromList = old;
+  $('done-pages').replaceChildren(...files.pages);
+  $('done-pages').scrollTop = $('done-side').scrollTop = 0;
+  $('done-pages').setAttribute('aria-label', `Pages ${words.of}`);
   $('next').hidden = $('edit').hidden = old;
-  $('done-close').hidden = !old;
+  $('finish').querySelector('b')!.textContent = old ? 'Fermer' : `Fermer et enregistrer ${words.the}`;
+  const toSign = kind === 'devis' && !invoice.signature;
+  $('sign-step').hidden = !toSign;
+  $('sign-again').hidden = !invoice.signature;
+  $('save-title').textContent = toSign ? 'Étape 2 : enregistrez le PDF' : `Étape 1 : enregistrez le PDF${invoice.signature ? ' signé' : ''}`;
+  $('convert').hidden = kind !== 'devis';
+  $('convert').onclick = () => canLeave() && toInvoice(invoice);
   $('done-title').textContent = `${words.name} ${invoice.number} ${invoice.signature ? 'signé' : words.ready}`;
   const { name, email } = invoice.client;
   $('done-text').textContent = `${name}, ${money(totals(invoice).due)} €${words.toPay}.${email ? ` Email : ${email}` : ''}`;
-  const sign = $<HTMLButtonElement>('sign');
-  sign.hidden = kind !== 'devis';
-  sign.querySelector('b')!.textContent = invoice.signature ? 'Refaire la signature' : 'Faire signer le client';
-  sign.classList.toggle('primary', !invoice.signature);
-  sign.onclick = async () => {
+  $('sign').onclick = $('sign-again').onclick = async () => {
     try {
       const signature = await askSignature(`${words.name} ${invoice.number}, ${money(totals(invoice).due)} € T.T.C.`, await drawPages(kind, { ...invoice, signature: undefined }));
       if (!signature) return;
@@ -77,6 +93,10 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
       keep(signed);
       await makeFile(kind, signed);
       showFile(kind, signed, keep, old);
+      unsaved = true;
+      // The signature is at the bottom of the document.
+      $('done-pages').scrollTop = $('done-pages').scrollHeight;
+      $('done-title').focus();
     } catch (error) {
       console.error(error);
       alert('Le devis signé n’a pas pu être créé. Fermez puis rouvrez la page, et réessayez.');
@@ -107,8 +127,18 @@ export function takeReopened(): typeof shown | undefined {
 /** Says in red what went wrong and what to do. Without a title, removes the messages. */
 function problem(title = '', advice = '') {
   say('done-problem', title, advice);
-  say('done-saved');
 }
+
+/** Says in green that the PDF is saved. Without a title, the PDF is still to save. */
+function saved(title = '', name = '') {
+  say('done-saved', title, name);
+  $('download').classList.toggle('primary', !title);
+  if (title) unsaved = false;
+}
+
+/** The PDF must not be forgotten: asks before leaving without it. */
+export const canLeave = () => !unsaved
+  || confirm(`Le PDF n’est pas encore enregistré dans vos dossiers. ${WORDS[shown.kind].The} ${WORDS[shown.kind].saved} dans l’application. Continuer sans enregistrer le PDF ?`);
 
 function say(id: string, title = '', text = '') {
   const strong = document.createElement('strong');
@@ -121,7 +151,7 @@ function say(id: string, title = '', text = '') {
 /** To call once this document is on screen again. */
 export function askToPressAgain() {
   reopened = true;
-  problem('Le PDF n’est pas parti', 'L’iPad a bloqué le partage. Appuyez encore une fois sur «\u00a0Enregistrer le PDF\u00a0» ou «\u00a0Préparer le mail\u00a0».');
+  problem('Le PDF n’est pas parti', 'L’iPad a bloqué le partage. Appuyez encore une fois sur «\u00a0Enregistrer le PDF\u00a0» ou «\u00a0Envoyer par mail\u00a0».');
 }
 
 const canShare = (content: ShareData) => !shareFailed && !!navigator.canShare?.(content);
@@ -185,12 +215,13 @@ $('share').addEventListener('click', () => {
 $('download').addEventListener('click', (e) => {
   const content = { files: [files.keep] };
   problem();
+  saved();
   const { name } = files.keep;
-  if (!navigator.maxTouchPoints || !canShare(content)) return say('done-saved', 'PDF téléchargé', name);
+  if (!navigator.maxTouchPoints || !canShare(content)) return saved('PDF téléchargé', name);
   e.preventDefault();
   // The iPad does not say which button of the window was used, only that it was not cancelled.
   share(content, () => {
-    say('done-saved', 'PDF enregistré', name);
+    saved('PDF enregistré', name);
     if (isApple) $('done-saved').append(folderLink());
   });
 });
@@ -204,4 +235,9 @@ function folderLink() {
   link.href = `shareddocuments://${encodeURI(`/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Champot Paysagiste/${folder}`)}`;
   return link;
 }
-$('done-close').addEventListener('click', () => done.close());
+$('finish').addEventListener('click', () => {
+  if (!canLeave()) return;
+  // The home screen lists the document that was just created.
+  if (fromList) done.close();
+  else location.href = location.pathname;
+});

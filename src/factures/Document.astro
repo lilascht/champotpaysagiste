@@ -46,6 +46,7 @@ const cards = [
     <main>
       <OfflineApp />
       <p id="offline" class="note" role="status" hidden>Vous êtes hors ligne. Vous pouvez travailler normalement.</p>
+      <p id="from-quote" class="note" role="status"></p>
       <p id="storage" class="note" role="alert" hidden>Cet appareil n’a pas pu enregistrer les données. Gardez bien le PDF et notez son numéro.</p>
 
       <div id="home">
@@ -376,18 +377,33 @@ const cards = [
     </dialog>
 
     <dialog id="done" aria-labelledby="done-title">
-      <h2 id="done-title"></h2>
-      <p id="done-text" role="status"></p>
-      <div id="done-problem" role="alert"></div>
-      <div id="done-saved" role="status"></div>
-      <button type="button" class="primary" id="sign" hidden><Icon name="sign" /><b></b></button>
-      <button type="button" class="primary" id="share"><Icon name="mail" />Préparer le mail</button>
-      <a class="primary" id="download"><Icon name="download" />Enregistrer le PDF</a>
-      <button type="button" id="next"><Icon name="plus" /><b data-say="Faire {another}"></b></button>
-      <button type="button" class="quiet" id="edit"><Icon name="close" />Fermer et corriger</button>
-      <button type="button" class="quiet" id="done-close"><Icon name="close" />Fermer</button>
+      <div id="done-side">
+        <h2 id="done-title" tabindex="-1" autofocus></h2>
+        <p id="done-text" role="status"></p>
+        <div class="step" id="sign-step" hidden>
+          <h3>Étape 1 : la signature, si le client est là</h3>
+          <button type="button" class="primary" id="sign"><Icon name="sign" />Faire signer le client</button>
+        </div>
+        <div class="step">
+          <h3 id="save-title"></h3>
+          <a class="button primary" id="download"><Icon name="download" />Enregistrer le PDF</a>
+          <div id="done-saved" role="status"></div>
+        </div>
+        <div id="done-problem" role="alert"></div>
+        <div class="step">
+          <h3>Ensuite</h3>
+          <button type="button" id="share"><Icon name="mail" />Envoyer par mail</button>
+          <button type="button" id="convert" hidden><Icon name="file" />Transformer en facture</button>
+          <button type="button" id="next"><Icon name="plus" /><b data-say="Faire {another}"></b></button>
+          <button type="button" id="finish"><Icon name="check" /><b></b></button>
+        </div>
+        <div class="links">
+          <button type="button" class="link" id="edit"><Icon name="edit" /><b data-say="Corriger {this}"></b></button>
+          <button type="button" class="link" id="sign-again" hidden><Icon name="sign" />Refaire la signature</button>
+        </div>
+      </div>
+      <div id="done-pages" tabindex="0" role="region"></div>
     </dialog>
-
     <dialog id="sign-dialog" aria-labelledby="sign-title">
       <div class="heading">
         <h2 id="sign-title"></h2>
@@ -445,7 +461,7 @@ const cards = [
   .hint { font-size: 15px; margin-top: 5px; }
   label + .hint { margin: -5px 0 5px; }
   .error { color: var(--error); font-size: 15px; font-weight: 600; margin-top: 5px; }
-  .hint:empty, .error:empty, #done-problem:empty, #done-saved:empty { display: none; }
+  .hint:empty, .error:empty, #done-problem:empty, #done-saved:empty, #from-quote:empty { display: none; }
   #done-problem, #done-saved { padding: 14px 16px; border: 2px solid var(--error); border-radius: 12px; background: #fdece7; color: var(--error); text-align: left; overflow-wrap: anywhere; }
   #done-saved { border-color: #2f6b3f; background: #e9f3e4; color: #1f5030; }
   #done-problem strong, #done-saved strong { display: block; margin-bottom: 4px; font-size: 19px; }
@@ -456,13 +472,13 @@ const cards = [
   .short { max-width: 240px; }
   .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 
-  button, a.primary { display: inline-block; min-height: 48px; padding: 11px 22px; border: 1px solid var(--ink); border-radius: 40px; background: transparent; color: var(--ink); font: 650 17px/1.4 var(--text); text-align: center; text-decoration: none; cursor: pointer; }
+  button, a.button { display: inline-block; min-height: 48px; padding: 11px 22px; border: 1px solid var(--ink); border-radius: 40px; background: transparent; color: var(--ink); font: 650 17px/1.4 var(--text); text-align: center; text-decoration: none; cursor: pointer; }
   button:hover { background: var(--leaf); }
   .primary, a.primary { background: var(--ink); color: var(--paper); }
   .primary:hover { background: var(--moss); }
   button:disabled { opacity: .5; cursor: default; }
   .quiet { border-color: transparent; padding-inline: 14px; }
-  button, a.primary, a.link { display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
+  button, a.button, a.link { display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
   button b { font-weight: inherit; }
   .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .link .icon { width: 18px; height: 18px; }
@@ -548,6 +564,17 @@ const cards = [
   #viewer .heading { align-items: center; padding-inline: 8px; }
   #pages { overflow: auto; }
   #pages svg { display: block; width: 100%; height: auto; margin-bottom: 14px; background: #fff; border: 1px solid var(--line); }
+  #done { width: min(1180px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; }
+  #done[open] { gap: 0; grid-template-columns: minmax(0, 1fr); }
+  #done-side { display: grid; align-content: start; gap: 14px; min-width: 0; padding: 24px; }
+  #done-side p { margin: 0; overflow-wrap: anywhere; }
+  #done-title:focus { outline: 0; }
+  #done-side .links { justify-content: center; }
+  .step { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .step h3 { margin: 0; }
+  #done-pages { padding: 16px; background: #d9dccb; }
+  #done-pages svg { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--line); }
+  #done-pages svg + svg { margin-top: 14px; }
   #sign-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 20px calc(14px + env(safe-area-inset-bottom)); }
   #sign-dialog[open] { grid-template: auto minmax(0, 1fr) clamp(200px, 40dvh, 440px) auto / minmax(0, 1fr); }
   #sign-dialog .heading { align-items: center; }
@@ -581,13 +608,20 @@ const cards = [
     .bar output { font-size: 21px; }
     .bar .primary { padding-inline: 16px; }
     dialog { padding: 24px 16px; }
-    dialog > button, dialog > a.primary { padding-inline: 12px; }
+    dialog > button, .step > * { padding-inline: 12px; }
     #sign-save .icon { display: none; }
+  }
+  /* The document on the left, what to do with it on the right. */
+  @media (min-width: 700px) {
+    #done { height: calc(100dvh - 32px); overflow: hidden; }
+    #done[open] { grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(320px, 36vw, 400px); }
+    #done-side { grid-area: 1 / 2; overflow: auto; }
+    #done-pages { grid-area: 1 / 1; overflow: auto; }
   }
   /* An iPad on its side: more room to read the quote, the box stays wide. */
   /* An iPad on its side: 44px stays the smallest size for a finger. */
   @media (orientation: landscape) and (min-width: 900px) {
-    button:not(.link, .card), a.primary { min-height: 44px; padding: 8px 18px; font-size: 16px; }
+    button:not(.link, .card), a.button { min-height: 44px; padding: 8px 18px; font-size: 16px; }
     .quiet { padding-inline: 14px; }
     .card { padding: 12px 16px; }
   }
