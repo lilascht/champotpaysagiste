@@ -23,8 +23,9 @@ section { padding: clamp(64px, 8vw, 128px) var(--gutter); }
 .btn:hover { background: var(--petal); color: var(--ink); }
 
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding: 16px var(--gutter); }
-.logo { width: clamp(170px, 18vw, 260px); }
+.logo { width: clamp(200px, 26vw, 360px); min-width: 0; }
 .logo img { height: auto; }
+.top .btn { flex: none; white-space: nowrap; }
 nav { display: flex; gap: clamp(18px, 3vw, 44px); padding-block: 14px; font-weight: 600; }
 nav a, footer a { text-decoration: none; }
 nav a:hover, footer a:hover { text-decoration: underline; }
@@ -38,7 +39,8 @@ h1 span { display: block; font: 600 clamp(17px, 1.5vw, 24px)/1.4 var(--text); le
 .arch picture { position: absolute; inset: 0; transition: opacity .8s, visibility .8s; }
 .arch .off { opacity: 0; visibility: hidden; }
 .arch img { border-radius: 48% 48% 0 0 / 42% 42% 0 0; object-position: center 55%; }
-.arch svg { position: absolute; width: 31%; max-width: 240px; left: -13%; bottom: 9%; fill: var(--petal); transition: rotate .7s cubic-bezier(.2, .8, .2, 1); }
+.barrow { position: absolute; width: 48%; max-width: 340px; left: -20%; bottom: 0; overflow: visible; }
+.wheel { transform-origin: 254px 156px; transition: rotate .9s ease-in-out; }
 
 button { font: 600 16px var(--text); color: var(--ink); background: var(--paper); border: 0; border-radius: 40px; padding: 13px 22px; cursor: pointer; }
 button:hover { background: var(--lime); }
@@ -89,17 +91,18 @@ article h2 { font-size: 28px; letter-spacing: -.02em; margin: 1.6em 0 .4em; }
 @media (max-width: 850px) {
   .wide-only { display: none; }
   .narrow-only { display: inline-block; }
-  .top { flex-wrap: wrap; }
+  .top { flex-wrap: wrap; column-gap: 12px; }
+  .top .btn { padding-inline: 18px; }
+  .logo { width: calc(100% - 116px); max-width: 300px; }
   nav { order: 1; width: 100%; justify-content: space-between; padding-block: 0; }
   nav a { padding: 8px 0; }
   .hero, .services, .contact { grid-template-columns: minmax(0, 1fr); }
   .hero { gap: 36px; padding-block: 20px 64px; }
   h1 { font-size: clamp(56px, 17vw, 120px); }
   .arch { height: 56svh; min-height: 340px; margin-left: 5%; }
-  .arch svg { left: -5%; }
+  .barrow { left: -5%; }
   .gallery ul { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .arch svg { transition: none; }
 }

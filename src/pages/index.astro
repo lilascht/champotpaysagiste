@@ -83,12 +83,38 @@ const jsonLd = {
           pictureAttributes={{ hidden: i > 0 }}
         />
       ))}
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        {Array.from({ length: 14 }, (_, i) => (
-          <ellipse cx="100" cy="50" rx="17" ry="49" transform={`rotate(${((i * 360) / 14).toFixed(1)} 100 100)`} />
-        ))}
-        <circle cx="100" cy="100" r="31" fill="#103e2b" />
-        <circle cx="100" cy="100" r="15" fill="#ddf978" />
+      <svg class="barrow" viewBox="0 0 316 202" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g stroke="#f8f6e8" stroke-width="26">
+          <path d="M16 84 112 122H204L254 156M122 124 112 190M154 124 112 186" />
+          <path d="M84 62 250 50 206 118H112Z" fill="#f8f6e8" />
+          <circle cx="254" cy="156" r="33" fill="#f8f6e8" />
+        </g>
+        <g stroke="#f8f6e8" stroke-width="10">
+          <use href="#plants" />
+        </g>
+        <g id="plants">
+          <path d="M92 64C84 40 104 28 118 38 124 18 150 16 158 32 172 14 200 18 202 36 222 28 244 38 240 56Z" fill="#536b2a" />
+          <path d="M196 54C196 38 210 28 226 34 238 38 242 48 238 56Z" fill="#9dbb4f" />
+          <path d="M118 50 108 14M130 48 128 6M142 50 150 14" stroke="#7a56c2" stroke-width="9" />
+          {[[180, 30, 15], [216, 38, 11]].map(([x, y, r]) => (
+            <g fill="#ff9564">
+              {Array.from({ length: 8 }, (_, i) => (
+                <ellipse cx={x} cy={y - r * 0.62} rx={r * 0.3} ry={r * 0.6} transform={`rotate(${i * 45} ${x} ${y})`} />
+              ))}
+              <circle cx={x} cy={y} r={r * 0.36} fill="#ddf978" />
+            </g>
+          ))}
+        </g>
+        <path d="M122 124 112 190M154 124 112 186" stroke="#103e2b" stroke-width="8" />
+        <path d="M16 84 112 122H204L254 156" stroke="#103e2b" stroke-width="9" />
+        <path d="M16 84 46 96" stroke="#c98b52" stroke-width="14" />
+        <path d="M84 62 250 50 206 118H112Z" fill="#cf2e2a" stroke="#cf2e2a" stroke-width="10" />
+        <path d="M84 62 250 50" stroke="#9f1d1c" stroke-width="9" />
+        <g class="wheel">
+          <circle cx="254" cy="156" r="33" fill="#f8f6e8" stroke="#103e2b" stroke-width="13" />
+          <path d="M254 128V184M229.8 142 278.2 170M229.8 170 278.2 142" stroke="#cf2e2a" stroke-width="6" />
+          <circle cx="254" cy="156" r="8" fill="#103e2b" />
+        </g>
       </svg>
     </div>
   </section>
@@ -171,7 +197,7 @@ const jsonLd = {
 <script>
   const arch = document.querySelector('.arch')!;
   const pictures = [...arch.querySelectorAll('picture')];
-  const flower = arch.querySelector('svg')!;
+  const wheel = arch.querySelector<SVGElement>('.wheel')!;
   let turns = 0;
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     // Unhide after load so the other photos never compete with the first one.
@@ -184,7 +210,7 @@ const jsonLd = {
         if (document.hidden) return;
         turns++;
         pictures.forEach((picture, i) => picture.classList.toggle('off', i !== turns % pictures.length));
-        flower.style.rotate = `${turns * 90}deg`;
+        wheel.style.rotate = `${turns * 90}deg`;
       }, 3000);
     });
   }

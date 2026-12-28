@@ -40,7 +40,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site).href;
   <body>
     <header class="top">
       <a class="logo" href="/">
-        <Picture src={logo} formats={['avif']} fallbackFormat="webp" widths={[260, 520]} sizes="260px" loading="eager" alt="Champot Paysagiste, accueil" />
+        <Picture src={logo} formats={['avif']} fallbackFormat="webp" widths={[260, 400, 720, 1080]} sizes="(min-width: 1385px) 360px, (min-width: 851px) 26vw, (min-width: 450px) 300px, 62vw" loading="eager" alt="Champot Paysagiste, accueil" />
       </a>
       <slot name="nav" />
     </header>
