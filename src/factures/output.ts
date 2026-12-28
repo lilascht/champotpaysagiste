@@ -32,21 +32,6 @@ export async function drawPages(kind: Kind, invoice: Invoice) {
 
 /** The one to keep, with fields that can be changed, and the one to send, which cannot. */
 let files: { keep: File; send: File };
-/** The one to keep, as text for the shortcut. */
-let encoded = '';
-/** Name of the shortcut to install on the iPad. */
-const SHORTCUT = 'Champot PDF';
-/** When the shortcut did not open, the next press opens the share window instead. */
-let shortcutFailed = false;
-// Touch points tell an iPad from a Mac, even with a trackpad.
-const isApple = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-
-const base64 = (file: File) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve((reader.result as string).split(',')[1]);
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(file);
-});
 let mail: ReturnType<typeof mailFor>;
 let shown: { kind: Kind; number: string };
 
@@ -61,8 +46,6 @@ export async function makeFile(kind: Kind, invoice: Invoice) {
   const send = await make(false);
   // What the client signed must not change afterwards.
   files = { send, keep: invoice.signature ? send : await make(true) };
-  // Ready before the button is pressed: Safari only opens another app right after a press.
-  encoded = isApple ? await base64(files.keep) : '';
 }
 
 /** Offers the last file made, and lets the client sign a quote: "keep" saves it once signed. From the list of old documents, there is nothing to correct or to start again. */
@@ -187,31 +170,13 @@ $('share').addEventListener('click', () => {
   $('done-text').textContent = 'Le PDF est téléchargé. Ajoutez-le au mail qui vient de s’ouvrir.';
   location.href = `mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.text.replaceAll('\n', '\r\n'))}`;
 });
-// On an iPad or an iPhone, a shortcut saves the file in the right folder, without any window to go through.
-// The link carries the whole file: with the clipboard, the iPad would ask to allow pasting every time.
+// Touch points rather than the pointer: an iPad with a trackpad may count as a computer.
+// On a tablet or a phone, the share window lets choose the folder. A computer downloads the file.
 $('download').addEventListener('click', (e) => {
+  const content = { files: [files.keep] };
   problem();
-  if (!isApple || shortcutFailed) {
-    const content = { files: [files.keep] };
-    if (!navigator.maxTouchPoints || !canShare(content)) return;
-    e.preventDefault();
-    share(content);
-    return;
-  }
+  if (!navigator.maxTouchPoints || !canShare(content)) return;
   e.preventDefault();
-  // Nothing tells whether the shortcut opened, except that this page is no longer in front.
-  let left = false;
-  const leave = () => (left = true);
-  document.addEventListener('visibilitychange', leave, { once: true });
-  addEventListener('blur', leave, { once: true });
-  setTimeout(() => {
-    document.removeEventListener('visibilitychange', leave);
-    removeEventListener('blur', leave);
-    if (left) return;
-    shortcutFailed = true;
-    problem('Le PDF n’est pas enregistré', `Le raccourci «\u00a0${SHORTCUT}\u00a0» ne s’est pas ouvert. Appuyez encore une fois, puis choisissez où enregistrer le PDF.`);
-  }, 5000);
-  const input = JSON.stringify({ nom: files.keep.name, pdf: encoded });
-  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(input)}`;
+  share(content);
 });
 $('done-close').addEventListener('click', () => done.close());
