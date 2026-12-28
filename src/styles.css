@@ -39,8 +39,7 @@ h1 span { display: block; font: 600 clamp(17px, 1.5vw, 24px)/1.4 var(--text); le
 .arch picture { position: absolute; inset: 0; transition: opacity .8s, visibility .8s; }
 .arch .off { opacity: 0; visibility: hidden; }
 .arch img { border-radius: 48% 48% 0 0 / 42% 42% 0 0; object-position: center 55%; }
-.barrow { position: absolute; width: 48%; max-width: 340px; left: -20%; bottom: 0; overflow: visible; }
-.wheel { transform-origin: 254px 156px; transition: rotate .9s ease-in-out; }
+.arch .plant { position: absolute; width: 28%; max-width: min(170px, 19vh); height: auto; left: -16%; bottom: -3px; border-radius: 0; transition: opacity .8s, visibility .8s; }
 
 button { font: 600 16px var(--text); color: var(--ink); background: var(--paper); border: 0; border-radius: 40px; padding: 13px 22px; cursor: pointer; }
 button:hover { background: var(--lime); }
@@ -100,7 +99,7 @@ article h2 { font-size: 28px; letter-spacing: -.02em; margin: 1.6em 0 .4em; }
   .hero { gap: 36px; padding-block: 20px 64px; }
   h1 { font-size: clamp(56px, 17vw, 120px); }
   .arch { height: 56svh; min-height: 340px; margin-left: 5%; }
-  .barrow { left: -5%; }
+  .arch .plant { width: 31%; left: -10%; }
   .gallery ul { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
