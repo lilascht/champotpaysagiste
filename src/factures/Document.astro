@@ -435,7 +435,7 @@ const cards = [
   #pages { overflow: auto; }
   #pages svg { display: block; width: 100%; height: auto; margin-bottom: 14px; background: #fff; border: 1px solid var(--line); }
   #sign-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 20px calc(14px + env(safe-area-inset-bottom)); }
-  #sign-dialog[open] { grid-template-rows: auto minmax(0, 1fr) clamp(220px, 40dvh, 440px) auto; }
+  #sign-dialog[open] { grid-template: auto minmax(0, 1fr) clamp(200px, 40dvh, 440px) auto / minmax(0, 1fr); }
   #sign-dialog .heading { align-items: center; }
   #sign-pages { overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
   #sign-pages svg { display: block; width: min(100%, 860px); height: auto; margin: auto; }
@@ -448,6 +448,9 @@ const cards = [
 
   @media (max-width: 560px) {
     .bar { gap: 10px; }
+    #sign-title { font-size: 20px; letter-spacing: -.01em; }
+    #sign-dialog { padding-inline: 14px; }
+    #sign-dialog button { padding-inline: 14px; }
     #history-list li { gap: 12px; }
     #history-list button { gap: 6px; }
     #history-list button:not(.link) { padding-inline: 13px; }
@@ -457,5 +460,21 @@ const cards = [
     .foot p { order: -1; width: 100%; text-align: right; }
     .pair:not(.postal) { grid-template-columns: 1fr; }
     .numbers { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 360px) {
+    .bar output { font-size: 21px; }
+    .bar .primary { padding-inline: 16px; }
+    dialog { padding: 24px 16px; }
+    dialog > button, dialog > a.primary { padding-inline: 12px; }
+    #sign-save .icon { display: none; }
+  }
+  /* On its side: the quote on the left, the signature on the right. */
+  @media (orientation: landscape) and (min-width: 560px) {
+    #sign-dialog[open] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; }
+    #sign-dialog .heading, .sign-actions { grid-column: 1 / -1; }
+  }
+  @media (max-height: 500px) and (min-width: 560px) {
+    #sign-title { font-size: 22px; }
+    .bar { padding-block: 6px calc(6px + env(safe-area-inset-bottom)); }
   }
 </style>
