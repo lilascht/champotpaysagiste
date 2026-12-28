@@ -1,4 +1,4 @@
-import { digitsOf, lineTotal, money, nextNumber, parse, totals, type Client, type Invoice, type Line } from './invoice';
+import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, totals, type Client, type Invoice, type Line } from './invoice';
 import { mergeClients, plain, readClients, readText } from './clients';
 import { drawInvoice } from './pdf';
 import { drawPage } from './preview';
@@ -14,11 +14,12 @@ type Store = {
   draft?: Invoice;
   /** Number under which the draft was already created. */
   created?: string;
-  /** Last invoice created, to reopen it. */
-  previous?: Invoice;
+  /** Last invoices created, most recent first, to get a PDF again. */
+  invoices: Invoice[];
 };
 
 const KEY = 'champot-factures';
+const KEPT = 50;
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('form');
 const groups = $<HTMLDivElement>('groups');
@@ -27,9 +28,18 @@ const nameInput = $('name');
 const done = $<HTMLDialogElement>('done');
 
 const read = (): Store => {
-  const empty: Store = { clients: [], vat: 20 };
+  const empty: Store = { clients: [], vat: 20, invoices: [] };
   try {
-    return { ...empty, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    // The first version kept a single invoice, under "previous".
+    const { previous, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const all: Store = { ...empty, ...(previous && { invoices: [previous] }), ...saved };
+    const complete = (invoice: Invoice): Invoice => ({ ...invoice, client: { ...NO_CLIENT, ...invoice.client } });
+    return {
+      ...all,
+      clients: all.clients.map((client) => ({ ...NO_CLIENT, ...client })),
+      invoices: all.invoices.map(complete),
+      draft: all.draft && complete(all.draft),
+    };
   } catch {
     return empty;
   }
@@ -55,7 +65,7 @@ const shortDate = (iso: string) => iso.split('-').reverse().join('/');
 
 const workItems = () => [...groups.querySelectorAll<HTMLLIElement>('li.work')];
 const field = (li: Element, key: string) => li.querySelector<HTMLInputElement>(`[data-key=${key}]`)!;
-const isPriced = (li: Element) => !li.querySelector<HTMLElement>('.numbers')!.hidden;
+const isPriced = (li: Element) => !li.querySelector<HTMLElement>('[data-price]')!.hidden;
 
 const title = (text = ''): Line => ({ kind: 'title', text, unit: '', qty: '', price: '', vat: 20 });
 const work = (): Line => {
@@ -78,8 +88,7 @@ const readLines = () => [...groups.children].flatMap((group) => [
 ]);
 
 function setPriced(li: Element, priced: boolean) {
-  li.querySelector<HTMLElement>('.numbers')!.hidden = !priced;
-  li.querySelector<HTMLElement>('.foot p')!.hidden = !priced;
+  li.querySelectorAll<HTMLElement>('[data-price], .foot p').forEach((part) => (part.hidden = !priced));
   li.querySelector('[data-priced]')!.textContent = priced ? 'Ligne sans prix' : 'Ajouter un prix';
 }
 
@@ -88,6 +97,36 @@ const link = (input: HTMLElement) => {
   input.id = `field-${crypto.randomUUID()}`;
   input.previousElementSibling!.setAttribute('for', input.id);
 };
+
+// The optional payment line has the same number fields as a work line.
+const payment = $('payment');
+const paymentOn = $('payment-on');
+const periods = [...payment.querySelectorAll<HTMLInputElement>('[name=period]')];
+{
+  const li = copy('work');
+  li.querySelector('.foot')!.replaceChildren(li.querySelector('.foot p')!);
+  $('payment-fields').append(li.querySelector('.numbers')!, li.querySelector('.foot')!);
+  payment.querySelectorAll<HTMLElement>('[data-key]').forEach(link);
+}
+
+const readPayment = (): Line => ({
+  kind: 'work',
+  text: periods.find((input) => input.checked)!.value,
+  priced: true,
+  unit: field(payment, 'unit').value,
+  qty: field(payment, 'qty').value,
+  price: field(payment, 'price').value,
+  vat: Number(field(payment, 'vat').value) as Line['vat'],
+});
+
+function showPayment(line?: Line) {
+  paymentOn.checked = !!line;
+  $('payment-fields').hidden = !line;
+  (periods.find((input) => input.value === line?.text) ?? periods[0]).checked = true;
+  const { unit, qty, price, vat } = line ?? { unit: 'U', qty: '', price: '', vat: store.vat };
+  Object.entries({ unit, qty, price, vat }).forEach(([key, value]) => (field(payment, key).value = String(value)));
+}
+paymentOn.addEventListener('change', () => ($('payment-fields').hidden = !paymentOn.checked));
 
 function addLine(group: Element, line: Line) {
   const li = copy('work');
@@ -98,12 +137,12 @@ function addLine(group: Element, line: Line) {
   setPriced(li, line.priced ?? !!(line.qty || line.price || !line.text));
   li.querySelector('[data-priced]')!.addEventListener('click', () => {
     const priced = !isPriced(li);
-    field(li, 'qty').value = field(li, 'price').value = '';
+    field(li, 'price').value = '';
     li.querySelectorAll('[aria-invalid]').forEach((input) => input.removeAttribute('aria-invalid'));
     setPriced(li, priced);
     setError('lines');
     changed();
-    field(li, priced ? 'qty' : 'text').focus();
+    field(li, priced && field(li, 'qty').value ? 'price' : 'qty').focus();
   });
   li.querySelector('[data-remove]')!.addEventListener('click', () => {
     const near = li.nextElementSibling ?? li.previousElementSibling;
@@ -146,10 +185,10 @@ const readForm = (): Invoice => {
   return {
     number: value('number'),
     date: value('date'),
-    client: { name: value('name'), address: value('address'), postalCode: value('postalCode'), city: value('city') },
+    client: Object.fromEntries(Object.keys(NO_CLIENT).map((key) => [key, value(key)])) as Client,
     subject: value('subject'),
     place: value('place'),
-    lines: readLines(),
+    lines: [...(paymentOn.checked ? [readPayment()] : []), ...readLines()],
     deposit: value('deposit'),
   };
 };
@@ -157,7 +196,7 @@ const readForm = (): Invoice => {
 const blank = (): Invoice => ({
   number: store.last ? nextNumber(store.last.number) : '',
   date: today(),
-  client: { name: '', address: '', postalCode: '', city: '' },
+  client: NO_CLIENT,
   subject: 'Maintenance des espaces verts.',
   place: 'Même adresse.',
   lines: [title(), { ...work(), unit: 'U' }],
@@ -168,8 +207,11 @@ function show(invoice: Invoice) {
   const { client, lines: rows, ...rest } = invoice;
   Object.entries({ ...rest, ...client }).forEach(([id, value]) => ($(id).value = value));
   groups.replaceChildren();
+  const paid = periods.some((input) => input.value === rows[0]?.text) ? rows[0] : undefined;
+  showPayment(paid);
   let group: Element | undefined;
   for (const line of rows) {
+    if (line === paid) continue;
     if (line.kind === 'title') group = addGroup(line.text);
     else addLine((group ??= addGroup()), line);
   }
@@ -188,6 +230,7 @@ function changed() {
     group.querySelectorAll('[data-name]').forEach((label, j) => (label.textContent = `Ligne ${j + 1}`));
   });
   workItems().forEach((li) => (li.querySelector('[data-total]')!.textContent = `${money(lineTotal(readWork(li)) ?? 0)} €`));
+  if (paymentOn.checked) payment.querySelector('[data-total]')!.textContent = `${money(lineTotal(readPayment()) ?? 0)} €`;
   const sum = totals(invoice);
   const rows: [string, number][] = [
     ['Total H.T.', sum.base],
@@ -204,8 +247,7 @@ function changed() {
   $('number-hint').textContent = store.last
     ? `Dernière facture : ${store.last.number}, le ${shortDate(store.last.date)}`
     : 'Entrez le numéro de cette facture, par exemple 20.075.645. Les suivants se rempliront tout seuls.';
-  $('reopen').hidden = !store.previous || !!store.created;
-  $('reopen').textContent = `Rouvrir la facture ${store.previous?.number}`;
+  $('open-history').hidden = !store.invoices.length;
   $('forget').hidden = !store.clients.some((c) => plain(c.name) === plain(invoice.client.name));
 }
 
@@ -216,6 +258,8 @@ const start = () => {
 };
 
 // --- Client suggestions
+
+const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim()].filter(Boolean).join(', ');
 
 let matches: Client[] = [];
 let active = -1;
@@ -240,7 +284,7 @@ function openList() {
     li.setAttribute('aria-selected', 'false');
     li.append(
       Object.assign(document.createElement('strong'), { textContent: client.name }),
-      Object.assign(document.createElement('span'), { textContent: [client.address, `${client.postalCode} ${client.city}`.trim()].filter(Boolean).join(', ') }),
+      Object.assign(document.createElement('span'), { textContent: describe({ ...client, name: '' }) }),
     );
     li.addEventListener('click', () => pick(client));
     return li;
@@ -288,7 +332,6 @@ $('forget').addEventListener('click', () => {
 
 const importer = $<HTMLDialogElement>('import');
 const importText = $<HTMLTextAreaElement>('import-text');
-const describe = (c: Client) => [c.name, c.address, `${c.postalCode} ${c.city}`.trim()].filter(Boolean).join(', ');
 
 function previewImport(message = '') {
   const found = readClients(importText.value);
@@ -337,7 +380,7 @@ $('import-close').addEventListener('click', () => importer.close());
 
 function setError(id: string, message = '') {
   $(`${id}-error`).textContent = message;
-  if (id !== 'lines') message ? $(id).setAttribute('aria-invalid', 'true') : $(id).removeAttribute('aria-invalid');
+  if (id !== 'lines' && id !== 'payment') message ? $(id).setAttribute('aria-invalid', 'true') : $(id).removeAttribute('aria-invalid');
   return message;
 }
 
@@ -350,16 +393,27 @@ function check(invoice: Invoice) {
   test('date', invoice.date ? '' : 'Choisissez une date.');
   test('name', invoice.client.name ? '' : 'Entrez le nom du client.');
 
+  // Marks the wrong fields and returns the first one.
+  const mark = (parent: Element, wrong: Record<string, boolean | undefined>) => {
+    let found: HTMLElement | undefined;
+    Object.entries(wrong).forEach(([key, isWrong]) => {
+      const input = field(parent, key);
+      isWrong ? input.setAttribute('aria-invalid', 'true') : input.removeAttribute('aria-invalid');
+      if (isWrong) found ??= input;
+    });
+    return found;
+  };
+  const pay = readPayment();
+  const missing = mark(payment, { qty: paymentOn.checked && parse(pay.qty) === null, price: paymentOn.checked && parse(pay.price) === null });
+  if (setError('payment', missing ? 'Remplissez la quantité et le prix du versement, ou décochez-le.' : '')) first ??= missing;
+
   let bad: HTMLElement | undefined;
   workItems().forEach((li) => {
     const line = readWork(li);
-    const used = line.priced && !!(line.text.trim() || line.qty.trim() || line.price.trim());
-    const wrong = { text: used && !line.text.trim(), qty: used && parse(line.qty) === null, price: used && parse(line.price) === null };
-    Object.entries(wrong).forEach(([key, isWrong]) => {
-      const input = field(li, key);
-      isWrong ? input.setAttribute('aria-invalid', 'true') : input.removeAttribute('aria-invalid');
-      if (isWrong) bad ??= input;
-    });
+    const used = !!(line.text.trim() || line.qty.trim() || line.price.trim());
+    const wrong = { text: used && !line.text.trim(), qty: used && (line.priced || !!line.qty.trim()) && parse(line.qty) === null, price: used && line.priced && parse(line.price) === null };
+    const found = mark(li, wrong);
+    bad ??= found;
   });
   setError('lines', bad ? bad.dataset.key === 'text' ? 'Écrivez le texte de la ligne entourée en rouge, ou supprimez-la.' : 'Vérifiez la quantité ou le prix entouré en rouge.'
     : invoice.lines.some((l) => lineTotal(l) !== null) ? '' : 'Ajoutez un prix sur au moins une ligne.');
@@ -414,29 +468,40 @@ async function create() {
     return;
   }
 
+  await makeFile(invoice);
+
+  const priced = invoice.lines.findLast((l) => lineTotal(l) !== null)!;
+  const corrected = invoice.number === store.created ? store.invoices.findIndex((i) => i.number === invoice.number) : -1;
+  save({
+    // Correcting an older invoice does not change the next number.
+    last: last && invoice.number === store.created && invoice.number !== last.number ? last : { number: invoice.number, date: invoice.date },
+    clients: [invoice.client, ...store.clients.filter((c) => plain(c.name) !== plain(invoice.client.name))],
+    vat: priced.vat,
+    created: invoice.number,
+    invoices: corrected < 0 ? [invoice, ...store.invoices].slice(0, KEPT) : store.invoices.with(corrected, invoice),
+  });
+  changed();
+  // Asks the browser not to clear the saved data when space runs low.
+  navigator.storage?.persist?.();
+  showFile(invoice);
+}
+
+async function makeFile(invoice: Invoice) {
   const { pdf } = await draw(invoice);
   const bytes = await pdf.save();
   const fileName = `Facture ${invoice.number} ${invoice.client.name}`.replace(/[\\/:*?"<>|]+/g, '-');
   file = new File([bytes as BlobPart], `${fileName}.pdf`, { type: 'application/pdf' });
+}
 
-  const priced = invoice.lines.findLast((l) => lineTotal(l) !== null)!;
-  save({
-    last: { number: invoice.number, date: invoice.date },
-    clients: [invoice.client, ...store.clients.filter((c) => plain(c.name) !== plain(invoice.client.name))],
-    vat: priced.vat,
-    created: invoice.number,
-    previous: invoice,
-  });
-  changed();
-  // Asks the browser not to clear the saved clients when space runs low.
-  navigator.storage?.persist?.();
-
+function showFile(invoice: Invoice, old = false) {
   const link = $<HTMLAnchorElement>('download');
   if (link.href) URL.revokeObjectURL(link.href);
-  link.href = URL.createObjectURL(file);
-  link.download = file.name;
-  const canShare = !!navigator.canShare?.({ files: [file] });
+  link.href = URL.createObjectURL(file!);
+  link.download = file!.name;
+  const canShare = !!navigator.canShare?.({ files: [file!] });
   $('share').hidden = !canShare;
+  $('next').hidden = $('edit').hidden = old;
+  $('done-close').hidden = !old;
   $('done-title').textContent = `Facture ${invoice.number} prête`;
   $('done-text').textContent = `${invoice.client.name}, ${money(totals(invoice).due)} € à payer.`;
   done.showModal();
@@ -466,6 +531,47 @@ $('next').addEventListener('click', () => {
   start();
 });
 $('edit').addEventListener('click', () => done.close());
+$('done-close').addEventListener('click', () => done.close());
+
+// --- Last invoices
+
+const history = $<HTMLDialogElement>('history');
+
+function reopen(invoice: Invoice) {
+  const now = JSON.stringify(readForm());
+  const kept = [blank(), ...store.invoices].some((i) => JSON.stringify(i) === now);
+  if (!kept && !confirm(`La facture en cours n’est pas créée et sera effacée. Ouvrir la facture ${invoice.number} ?`)) return;
+  history.close();
+  save({ created: invoice.number });
+  show(invoice);
+  scrollTo(0, 0);
+}
+
+async function getAgain(invoice: Invoice) {
+  try {
+    await makeFile(invoice);
+    showFile(invoice, true);
+  } catch (error) {
+    console.error(error);
+    alert('Le PDF n’a pas pu être créé. La facture est conservée : fermez puis rouvrez la page, et réessayez.');
+  }
+}
+
+$('open-history').addEventListener('click', () => {
+  $('history-list').replaceChildren(...store.invoices.map((invoice) => {
+    const li = copy('old-invoice');
+    li.querySelector('strong')!.textContent = `${invoice.number}, ${invoice.client.name}`;
+    li.querySelector('span')!.textContent = `${shortDate(invoice.date)}, ${money(totals(invoice).due)} €`;
+    const [pdf, edit] = li.querySelectorAll('button');
+    pdf.setAttribute('aria-label', `PDF de la facture ${invoice.number}`);
+    edit.setAttribute('aria-label', `Corriger la facture ${invoice.number}`);
+    pdf.addEventListener('click', () => getAgain(invoice));
+    edit.addEventListener('click', () => reopen(invoice));
+    return li;
+  }));
+  history.showModal();
+});
+$('history-close').addEventListener('click', () => history.close());
 
 // --- Page
 
@@ -477,7 +583,8 @@ form.addEventListener('input', (e) => {
   const input = e.target as HTMLElement;
   input.removeAttribute('aria-invalid');
   if (input.id && document.getElementById(`${input.id}-error`)) setError(input.id);
-  if (groups.contains(input)) setError('lines');
+  if (groups.contains(input) || payment.contains(input)) setError('lines');
+  if (payment.contains(input)) setError('payment');
   changed();
 });
 $('add-group').addEventListener('click', () => {
@@ -488,12 +595,6 @@ $('add-group').addEventListener('click', () => {
 });
 $('reset').addEventListener('click', () => {
   if (store.created || confirm('Effacer cette facture et recommencer ? Les clients enregistrés sont conservés.')) start();
-});
-$('reopen').addEventListener('click', () => {
-  const invoice = store.previous!;
-  save({ created: invoice.number });
-  show(invoice);
-  scrollTo(0, 0);
 });
 
 const network = () => ($('offline').hidden = navigator.onLine);

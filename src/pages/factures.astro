@@ -49,7 +49,7 @@ const image = await getImage({ src: logo, format: 'png', width: 640 });
               <p class="error" id="date-error"></p>
             </div>
           </div>
-          <button type="button" class="link" id="reopen" hidden></button>
+          <button type="button" class="link" id="open-history" hidden>Dernières factures</button>
         </section>
 
         <section>
@@ -64,8 +64,16 @@ const image = await getImage({ src: logo, format: 'png', width: 640 });
             <p class="error" id="name-error"></p>
           </div>
           <div class="field">
+            <label for="extraName">Nom complémentaire</label>
+            <input id="extraName" name="extraName" autocapitalize="words" />
+          </div>
+          <div class="field">
             <label for="address">Adresse</label>
             <input id="address" name="address" />
+          </div>
+          <div class="field">
+            <label for="poBox">Boîte postale</label>
+            <input id="poBox" name="poBox" autocapitalize="characters" />
           </div>
           <div class="pair postal">
             <div class="field">
@@ -85,12 +93,23 @@ const image = await getImage({ src: logo, format: 'png', width: 640 });
           <div class="pair">
             <div class="field">
               <label for="subject">Descriptif</label>
-              <input id="subject" name="subject" />
+              <textarea id="subject" name="subject" rows="2"></textarea>
             </div>
             <div class="field">
               <label for="place">Lieu des travaux</label>
               <input id="place" name="place" />
             </div>
+          </div>
+          <div class="group" id="payment" role="group" aria-label="Versement">
+            <label class="choice"><input type="checkbox" id="payment-on" aria-controls="payment-fields" /> Versement</label>
+            <div id="payment-fields" hidden>
+              <div class="choices" role="radiogroup" aria-label="Période du versement">
+                {['du mois', 'du trimestre', 'de l’année'].map((period) => (
+                  <label class="choice"><input type="radio" name="period" value={`Versement ${period}`} /> {period[0].toUpperCase() + period.slice(1)}</label>
+                ))}
+              </div>
+            </div>
+            <p class="error" id="payment-error"></p>
           </div>
           <div id="groups"></div>
           <p class="error" id="lines-error" tabindex="-1"></p>
@@ -140,11 +159,11 @@ const image = await getImage({ src: logo, format: 'png', width: 640 });
               <option value="ml">Mètre linéaire</option>
             </select>
           </div>
-          <div class="field">
+          <div class="field" data-price>
             <label>Prix H.T. (€)</label>
             <input data-key="price" inputmode="decimal" />
           </div>
-          <div class="field">
+          <div class="field" data-price>
             <label>T.V.A.</label>
             <select data-key="vat">
               <option value="20">20 %</option>
@@ -175,7 +194,7 @@ const image = await getImage({ src: logo, format: 'png', width: 640 });
 
     <dialog id="import" aria-labelledby="import-title">
       <h2 id="import-title">Importer des clients</h2>
-      <p id="import-help">Copiez vos clients depuis Excel ou Google Sheets, puis collez-les ici. Colonnes : nom, adresse, code postal, ville.</p>
+      <p id="import-help">Copiez vos clients depuis Excel ou Google Sheets, puis collez-les ici. Colonnes : nom, adresse, code postal, ville. Avec des titres en première ligne, vous pouvez ajouter « Nom complémentaire » et « Boîte postale ».</p>
       <div class="field">
         <label for="import-text">Liste des clients</label>
         <textarea id="import-text" rows="6" wrap="off" aria-describedby="import-help"></textarea>
@@ -202,6 +221,23 @@ const image = await getImage({ src: logo, format: 'png', width: 640 });
       <a class="primary" id="download">Télécharger le PDF</a>
       <button type="button" id="next">Faire une autre facture</button>
       <button type="button" class="quiet" id="edit">Corriger cette facture</button>
+      <button type="button" class="quiet" id="done-close">Fermer</button>
+    </dialog>
+
+    <template id="old-invoice">
+      <li>
+        <p><strong></strong><span></span></p>
+        <button type="button">PDF</button>
+        <button type="button" class="link">Corriger</button>
+      </li>
+    </template>
+    <dialog id="history" aria-labelledby="history-title">
+      <div class="heading">
+        <h2 id="history-title">Dernières factures</h2>
+        <button type="button" id="history-close">Fermer</button>
+      </div>
+      <p>Les 50 dernières sont gardées sur cet appareil.</p>
+      <ul id="history-list"></ul>
     </dialog>
 
     <script>
@@ -263,6 +299,11 @@ const image = await getImage({ src: logo, format: 'png', width: 640 });
   .group ol { list-style: none; margin: 0; padding: 0; }
   .group li { padding: 14px 0 4px; border-top: 1px dashed var(--line); }
   .group .actions { margin-top: 10px; align-items: center; gap: 8px 20px; }
+  .choice { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; cursor: pointer; }
+  .choice input { flex: none; width: 22px; min-height: 0; height: 22px; padding: 0; margin: 0; appearance: auto; accent-color: var(--ink); }
+  .choices { display: flex; flex-wrap: wrap; gap: 0 24px; margin-bottom: 10px; }
+  #payment { padding-block: 6px; }
+  #payment-fields { padding: 8px 0 10px; border-top: 1px dashed var(--line); }
   .title input { font-weight: 700; text-transform: uppercase; }
   .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 12px; }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-top: -6px; }
@@ -282,6 +323,12 @@ const image = await getImage({ src: logo, format: 'png', width: 640 });
   dialog[open] { display: grid; gap: 10px; }
   dialog h2 { margin: 0; }
   dialog p { margin-bottom: 8px; }
+  #history { width: min(620px, calc(100vw - 32px)); }
+  #history .heading { align-items: center; }
+  #history-list { list-style: none; margin: 0; padding: 0; }
+  #history-list li { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+  #history-list p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+  #history-list span { display: block; font-size: 15px; }
   #import { width: min(620px, calc(100vw - 32px)); }
   #import .field { margin: 0; }
   #import-text { height: 160px; field-sizing: fixed; overflow: auto; font-size: 16px; }

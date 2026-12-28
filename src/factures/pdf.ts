@@ -6,7 +6,6 @@ import { lineTotal, money, numbered, parse, totals, type Invoice } from './invoi
 const HEIGHT = 842;
 const LEFT = 45;
 const RIGHT = 550;
-const TABLE_TOP = 288;
 const TABLE_BOTTOM = 672;
 const COLUMNS = [LEFT, 324, 350, 397, 454, 513, RIGHT];
 
@@ -90,6 +89,22 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
   const vertical = (page: PDFPage, x: number, top: number, bottom: number) => rule(page, x, top, x, bottom);
   const horizontal = (page: PDFPage, x1: number, x2: number, top: number) => rule(page, x1, top, x2, top);
 
+  const { name, extraName, address, poBox, postalCode, city } = invoice.client;
+  const client = ([
+    [name, bold],
+    [extraName, bold],
+    [address, regular],
+    [poBox.replace(/^(?=\d+$)/, 'BP '), regular],
+    [`${postalCode} ${city}`.trim(), regular],
+  ] as const).flatMap(([text, font]) => (text ? wrap(text, font, 10, RIGHT - 365).map((line) => [line, font] as const) : []));
+
+  // What follows moves down when the client, the description or the place takes several lines.
+  const subjectTop = Math.max(240, 165 + client.length * 14 + 5);
+  const subject = wrap(invoice.subject, regular, 9.5, RIGHT - 140).slice(0, 24);
+  const place = wrap(invoice.place, regular, 9.5, RIGHT - 140).slice(0, 2);
+  const placeTop = subjectTop + 24 + (subject.length - 1) * 13;
+  const tableTop = placeTop + 24 + (place.length - 1) * 13;
+
   const newPage = () => {
     const page = pdf.addPage([595, HEIGHT]);
     shapes.set(page, []);
@@ -108,52 +123,48 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
 
     write(page, `FACTURE N° ${invoice.number}`, LEFT, 165, { font: bold, size: 12, color: green });
     if (invoice.date) write(page, `Le ${longDate(invoice.date)}`, LEFT, 184, { size: 10 });
-    const { name, address, postalCode, city } = invoice.client;
-    let top = 165;
-    for (const [text, font] of [[name, bold], [address, regular], [`${postalCode} ${city}`.trim(), regular]] as const) {
-      for (const line of text ? wrap(text, font, 10, RIGHT - 365) : []) {
-        write(page, line, 365, top, { font, size: 10 });
-        top += 14;
-      }
-    }
+    client.forEach(([line, font], i) => write(page, line, 365, 165 + i * 14, { font, size: 10 }));
 
-    [['Descriptif :', invoice.subject], ['Lieu des travaux :', invoice.place]].forEach(([label, value], i) => {
-      if (!value) return;
-      write(page, label, LEFT, 240 + i * 24, { font: bold });
-      wrap(value, regular, 9.5, RIGHT - 140).slice(0, 2).forEach((line, j) => write(page, line, 140, 240 + i * 24 + j * 11));
+    ([['Descriptif :', subject, subjectTop], ['Lieu des travaux :', place, placeTop]] as const).forEach(([label, lines, y]) => {
+      if (!lines.join('')) return;
+      write(page, label, LEFT, y, { font: bold });
+      lines.forEach((line, i) => write(page, line, 140, y + i * 13));
     });
 
-    box(page, LEFT, TABLE_TOP, RIGHT, TABLE_BOTTOM);
-    box(page, LEFT, TABLE_TOP, RIGHT, TABLE_TOP + 18, yellow);
-    COLUMNS.slice(1, -1).forEach((x) => vertical(page, x, TABLE_TOP, TABLE_BOTTOM));
+    box(page, LEFT, tableTop, RIGHT, TABLE_BOTTOM);
+    box(page, LEFT, tableTop, RIGHT, tableTop + 18, yellow);
+    COLUMNS.slice(1, -1).forEach((x) => vertical(page, x, tableTop, TABLE_BOTTOM));
     ['Désignation', 'U', 'Qté', 'Prix H.T.', 'Total H.T.', 'T.V.A.'].forEach((label, i) =>
-      write(page, label, (COLUMNS[i] + COLUMNS[i + 1]) / 2, TABLE_TOP + 12.5, { font: bold, size: 9.5, align: 'center' }));
+      write(page, label, (COLUMNS[i] + COLUMNS[i + 1]) / 2, tableTop + 12.5, { font: bold, size: 9.5, align: 'center' }));
     return page;
   };
 
   let page = newPage();
-  let top = TABLE_TOP + 36;
+  let top = tableTop + 36;
   for (const line of numbered(invoice.lines)) {
-    if (!line.text && lineTotal(line) === null) continue;
+    const qty = line.kind === 'work' ? parse(line.qty) : null;
+    if (!line.text && qty === null) continue;
     const title = line.kind === 'title';
     const text = wrap(line.text, title ? bold : regular, 9.5, COLUMNS[1] - LEFT - 12);
-    if (title && top > TABLE_TOP + 36) top += 8;
+    if (title && top > tableTop + 36) top += 8;
     // A title stays with the line below it.
     if (top + (title ? 30 : 0) > TABLE_BOTTOM - 8) {
       page = newPage();
-      top = TABLE_TOP + 36;
+      top = tableTop + 36;
     }
     text.forEach((row, i) => {
       if (top > TABLE_BOTTOM - 8) {
         page = newPage();
-        top = TABLE_TOP + 36;
+        top = tableTop + 36;
       }
       const width = write(page, row, LEFT + 6, top, { font: title ? bold : regular });
       if (title) rule(page, LEFT + 6, top + 2, LEFT + 6 + width, top + 2, 0.7);
       const total = lineTotal(line);
-      if (i === 0 && total !== null) {
+      if (i === 0 && qty !== null) {
         write(page, line.unit, (COLUMNS[1] + COLUMNS[2]) / 2, top, { align: 'center' });
-        write(page, money(parse(line.qty)!), COLUMNS[3] - 5, top, { align: 'right' });
+        write(page, money(qty), COLUMNS[3] - 5, top, { align: 'right' });
+      }
+      if (i === 0 && total !== null) {
         write(page, money(parse(line.price)!), COLUMNS[4] - 5, top, { align: 'right' });
         write(page, money(total), COLUMNS[5] - 5, top, { align: 'right' });
         write(page, line.vat === 10 ? '1' : '2', (COLUMNS[5] + COLUMNS[6]) / 2, top, { align: 'center', color: green });

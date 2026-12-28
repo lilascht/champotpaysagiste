@@ -1,6 +1,8 @@
-/** A title is a category: the work lines that follow belong to it. Without a price, a work line is only a description. */
+/** A title is a category: the work lines that follow belong to it. A work line before the first title is the payment ("Versement du mois"). Without a price, a work line keeps its quantity, which is optional. */
 export type Line = { kind: 'title' | 'work'; text: string; priced?: boolean; unit: string; qty: string; price: string; vat: 10 | 20 };
-export type Client = { name: string; address: string; postalCode: string; city: string };
+/** Also gives the fields missing from clients saved by an earlier version. */
+export const NO_CLIENT = { name: '', extraName: '', address: '', poBox: '', postalCode: '', city: '' };
+export type Client = typeof NO_CLIENT;
 export type Invoice = {
   number: string;
   date: string;

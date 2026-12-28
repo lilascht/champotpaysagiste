@@ -1,4 +1,4 @@
-import type { Client } from './invoice';
+import { NO_CLIENT, type Client } from './invoice';
 
 export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
@@ -34,6 +34,8 @@ const HEADERS: [keyof Client | 'firstName', RegExp][] = [
   ['postalCode', /^(code ?postal|cp|c\.p\.?)$/],
   ['city', /^(ville|commune|localite)s?$/],
   ['address', /^(adresse|rue|voie)s?( postale| 1)?$/],
+  ['extraName', /^(nom complementaire|complement (de |du )?nom|nom 2)$/],
+  ['poBox', /^(boite postale|b\.?p\.?)$/],
   ['name', /^(noms?|clients?|raison sociale|societe)( du client| complet| de famille)?$/],
 ];
 
@@ -55,7 +57,7 @@ export function readClients(text: string): Client[] {
     if (joined && !(postalCode && city)) [, postalCode, city] = joined;
     // Spreadsheets drop the first zero of 01000.
     if (/^\d{4}$/.test(postalCode)) postalCode = `0${postalCode}`;
-    if (name) clients.set(plain(name), { name, address, postalCode, city });
+    if (name) clients.set(plain(name), { ...NO_CLIENT, name, extraName: get('extraName'), address, poBox: get('poBox'), postalCode, city });
   }
   return [...clients.values()];
 }
