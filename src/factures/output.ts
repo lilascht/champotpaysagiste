@@ -33,6 +33,7 @@ export async function drawPages(kind: Kind, invoice: Invoice) {
 /** The one to keep, with fields that can be changed, and the one to send, which cannot. */
 let files: { keep: File; send: File };
 let mail: ReturnType<typeof mailFor>;
+let shown: { kind: Kind; number: string };
 
 export async function makeFile(kind: Kind, invoice: Invoice) {
   const fileName = `${WORDS[kind].name} ${invoice.number} ${invoice.client.name}${invoice.signature ? ' signé' : ''}`.replace(/[\\/:*?"<>|]+/g, '-');
@@ -55,6 +56,8 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   link.href = URL.createObjectURL(files.keep);
   link.download = files.keep.name;
   mail = mailFor(kind, invoice);
+  shown = { kind, number: invoice.number };
+  problem();
   $('next').hidden = $('edit').hidden = old;
   $('done-close').hidden = !old;
   $('done-title').textContent = `${words.name} ${invoice.number} ${invoice.signature ? 'signé' : words.ready}`;
@@ -79,15 +82,70 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   if (!done.open) done.showModal();
 }
 
-$('share').addEventListener('click', () => {
-  const content = { files: [files.send], title: mail.subject, text: mail.text };
-  if (navigator.canShare?.(content)) {
-    navigator.share(content).catch((error) => {
-      if (error.name !== 'AbortError') $('done-text').textContent = 'Le mail n’a pas pu être préparé. Enregistrez le PDF à la place.';
-    });
+// Safari can believe that a share never ended, and refuses all the next ones until the page is loaded again.
+// The page is then reloaded and shows the same document. If sharing still fails, the file is downloaded.
+const REOPEN = 'champot-reopen';
+let sharingSince = 0;
+let reopened = false;
+let shareFailed = false;
+
+function reopen() {
+  sessionStorage.setItem(REOPEN, JSON.stringify(shown));
+  location.reload();
+}
+
+/** The document that was on screen before the page was reloaded to share again. */
+export function takeReopened(): typeof shown | undefined {
+  const saved = sessionStorage.getItem(REOPEN);
+  sessionStorage.removeItem(REOPEN);
+  return saved ? JSON.parse(saved) : undefined;
+}
+
+/** Says in red what went wrong and what to do. Without a title, removes the message. */
+function problem(title = '', advice = '') {
+  const strong = document.createElement('strong');
+  const p = document.createElement('p');
+  strong.textContent = title;
+  p.textContent = advice;
+  $('done-problem').replaceChildren(...(title ? [strong, p] : []));
+}
+
+/** To call once this document is on screen again. */
+export function askToPressAgain() {
+  reopened = true;
+  problem('Le PDF n’est pas parti', 'L’iPad a bloqué le partage. Appuyez encore une fois sur «\u00a0Enregistrer le PDF\u00a0» ou «\u00a0Préparer le mail\u00a0».');
+}
+
+const canShare = (content: ShareData) => !shareFailed && !!navigator.canShare?.(content);
+
+async function share(content: ShareData) {
+  if (sharingSince) {
+    // A double tap must not close the window that is opening.
+    if (Date.now() - sharingSince > 1500) reopen();
     return;
   }
+  sharingSince = Date.now();
+  problem();
+  try {
+    await navigator.share(content);
+    reopened = false;
+  } catch (error) {
+    const { name } = error as Error;
+    if (name === 'AbortError') return;
+    console.error(error);
+    if (!reopened) return reopen();
+    shareFailed = true;
+    problem('Le partage ne marche pas', `Appuyez encore une fois : le PDF sera téléchargé sur l’appareil, dans le dossier Téléchargements. Code de l’erreur : ${name}.`);
+  } finally {
+    sharingSince = 0;
+  }
+}
+
+$('share').addEventListener('click', () => {
+  const content = { files: [files.send], title: mail.subject, text: mail.text };
+  if (canShare(content)) return void share(content);
   // Without sharing, a page can open a mail but cannot attach a file to it.
+  problem();
   const url = URL.createObjectURL(files.send);
   Object.assign(document.createElement('a'), { href: url, download: files.send.name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -98,10 +156,9 @@ $('share').addEventListener('click', () => {
 // On a tablet or a phone, the share sheet can save in a folder or run a shortcut that does it.
 $('download').addEventListener('click', (e) => {
   const content = { files: [files.keep] };
-  if (!navigator.maxTouchPoints || !navigator.canShare?.(content)) return;
+  problem();
+  if (!navigator.maxTouchPoints || !canShare(content)) return;
   e.preventDefault();
-  navigator.share(content).catch((error) => {
-    if (error.name !== 'AbortError') $('done-text').textContent = 'Le PDF n’a pas pu être enregistré. Réessayez.';
-  });
+  share(content);
 });
 $('done-close').addEventListener('click', () => done.close());

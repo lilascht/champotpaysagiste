@@ -1,6 +1,6 @@
 import { plain } from './clients';
 import { money, nextNumber, totals, type Invoice } from './invoice';
-import { makeFile, showFile } from './output';
+import { askToPressAgain, makeFile, showFile, takeReopened } from './output';
 import { readStore, unfinished, writeStore } from './store';
 import { KINDS, WORDS, type Kind } from './words';
 
@@ -19,6 +19,15 @@ async function getAgain(kind: Kind, invoice: Invoice) {
     console.error(error);
     alert(`Le PDF n’a pas pu être créé. ${WORDS[kind].The} ${WORDS[kind].saved} : fermez puis rouvrez la page, et réessayez.`);
   }
+}
+
+/** Shows again the document that was open when the page had to be reloaded to share. */
+export async function reopenFile() {
+  const last = takeReopened();
+  const invoice = last && readStore(last.kind).invoices.find(({ number }) => number === last.number);
+  if (!invoice) return;
+  await getAgain(last.kind, invoice);
+  askToPressAgain();
 }
 
 function correct(kind: Kind, invoice: Invoice) {

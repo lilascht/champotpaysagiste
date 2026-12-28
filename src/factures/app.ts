@@ -1,7 +1,7 @@
 import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, totals, type Client, type Invoice, type Line } from './invoice';
 import { mergeClients, plain, readClients, readText } from './clients';
-import { showHome } from './home';
-import { drawPages, makeFile, showFile } from './output';
+import { reopenFile, showHome } from './home';
+import { askToPressAgain, drawPages, makeFile, showFile, takeReopened } from './output';
 import { CLIENTS_KEY, readStore, writeStore, type Store } from './store';
 import { KINDS, WORDS, type Kind } from './words';
 
@@ -510,8 +510,11 @@ async function create() {
   changed();
   // Asks the browser not to clear the saved data when space runs low.
   navigator.storage?.persist?.();
-  showFile(kind, invoice, (signed) => save({ invoices: store.invoices.map((i) => (i.number === signed.number ? signed : i)) }));
+  offer(invoice);
 }
+
+const offer = (invoice: Invoice) =>
+  showFile(kind, invoice, (signed) => save({ invoices: store.invoices.map((i) => (i.number === signed.number ? signed : i)) }));
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -567,8 +570,19 @@ const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigat
 const keep = address.has('corriger') || visit?.type === 'reload';
 if (!chosen) {
   showHome();
+  reopenFile();
   // Coming back with the browser's button can show an old list.
   addEventListener('pageshow', (e) => e.persisted && showHome());
 } else if (store.draft && (!store.created || keep)) show({ ...store.draft, number: store.draft.number || blank().number });
 else start();
+
+// The page was reloaded to share again: the document that was just created comes back.
+if (chosen) {
+  const last = takeReopened();
+  const invoice = last?.kind === kind && store.invoices.find(({ number }) => number === last.number);
+  if (invoice) makeFile(kind, invoice).then(() => {
+    offer(invoice);
+    askToPressAgain();
+  }, console.error);
+}
 
