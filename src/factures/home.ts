@@ -37,17 +37,49 @@ function correct(kind: Kind, invoice: Invoice) {
   location.href = `?doc=${kind}&corriger`;
 }
 
+function remove(kind: Kind, invoice: Invoice) {
+  const { name, The } = WORDS[kind];
+  if (!confirm(`Supprimer pour toujours ? ${name} ${invoice.number}, ${invoice.client.name}, ${money(totals(invoice).due)} €.\n\n${The} disparaîtra de cet appareil. Le PDF déjà rangé dans vos dossiers n’est pas supprimé.`)) return;
+  const store = readStore(kind);
+  const invoices = store.invoices.filter(({ number }) => number !== invoice.number);
+  // Without the last document, its number can be used again.
+  const last = store.last?.number === invoice.number ? invoices[0] && { number: invoices[0].number, date: invoices[0].date } : store.last;
+  const open = store.created === invoice.number;
+  writeStore(kind, { ...store, invoices, last, ...(open && { draft: undefined, created: undefined }) });
+  showHome();
+  $('search').focus();
+}
+
+const eraseDialog = $<HTMLDialogElement>('erase-dialog');
+$('erase').addEventListener('click', () => {
+  const { length } = readStore('facture').clients;
+  $<HTMLInputElement>('erase-clients').checked = false;
+  $('erase-clients-label').hidden = !length;
+  $('erase-clients-label').querySelector('span')!.textContent = length > 1 ? `Effacer aussi les ${length} clients` : 'Effacer aussi le client enregistré';
+  eraseDialog.showModal();
+});
+$('erase-close').addEventListener('click', () => eraseDialog.close());
+$('erase-confirm').addEventListener('click', () => {
+  const withClients = $<HTMLInputElement>('erase-clients').checked;
+  KINDS.forEach((kind) => writeStore(kind, { clients: withClients ? [] : readStore(kind).clients, vat: 20, invoices: [] }));
+  $<HTMLInputElement>('search').value = '';
+  eraseDialog.close();
+  showHome();
+});
+
 function row(kind: Kind, invoice: Invoice) {
   const li = $<HTMLTemplateElement>('old-invoice').content.firstElementChild!.cloneNode(true) as HTMLElement;
   const name = `${WORDS[kind].name} ${invoice.number}`;
   li.querySelector('strong')!.textContent = name;
   li.querySelector('span')!.textContent = invoice.client.name;
   li.querySelector('small')!.textContent = `${invoice.date.split('-').reverse().join('/')}, ${`${money(totals(invoice).due)} €`.replaceAll(' ', '\u00a0')}${invoice.signature ? ', signé' : ''}`;
-  const [pdf, edit] = li.querySelectorAll('button');
+  const [pdf, edit, bin] = li.querySelectorAll('button');
   pdf.setAttribute('aria-label', `PDF, ${name}`);
   edit.setAttribute('aria-label', `Corriger, ${name}`);
   pdf.addEventListener('click', () => getAgain(kind, invoice));
   edit.addEventListener('click', () => correct(kind, invoice));
+  bin.setAttribute('aria-label', `Supprimer, ${name}`);
+  bin.addEventListener('click', () => remove(kind, invoice));
   return li;
 }
 
@@ -85,6 +117,7 @@ export function showHome() {
     $('search-count').textContent = !words.length ? '' : !found.length ? 'Aucun document trouvé.' : `${found.length} document${found.length > 1 ? 's' : ''} trouvé${found.length > 1 ? 's' : ''}`;
   };
   $('history').hidden = !rows.length;
+  $('erase').hidden = !stores.some((store) => store.invoices.length || store.last || store.clients.length || unfinished(store));
   search.oninput = () => {
     shown = STEP;
     fill();

@@ -66,6 +66,7 @@ const cards = [
           <ul id="history-list"></ul>
           <button type="button" id="history-more"><Icon name="plus" />Voir plus</button>
         </section>
+        <button type="button" class="link danger" id="erase" hidden><Icon name="bin" />Tout effacer</button>
       </div>
 
       <form class="in-doc" id="form" novalidate autocomplete="off">
@@ -288,6 +289,14 @@ const cards = [
       <div id="pages" data-regular={regular} data-bold={bold} tabindex="0" role="region" data-label="Pages {of}"></div>
     </dialog>
 
+    <dialog id="erase-dialog" aria-labelledby="erase-title" aria-describedby="erase-text">
+      <h2 id="erase-title">Tout effacer ?</h2>
+      <p id="erase-text">Les factures, devis, avoirs, brouillons et numéros enregistrés sur cet appareil seront effacés pour toujours. Les PDF déjà rangés dans vos dossiers ne sont pas touchés.</p>
+      <label class="choice" id="erase-clients-label"><input type="checkbox" id="erase-clients" /><span></span></label>
+      <button type="button" class="primary erase" id="erase-confirm"><Icon name="bin" />Tout effacer</button>
+      <button type="button" class="quiet" id="erase-close"><Icon name="close" />Annuler</button>
+    </dialog>
+
     <dialog id="done" aria-labelledby="done-title">
       <h2 id="done-title"></h2>
       <p id="done-text" role="status"></p>
@@ -321,6 +330,7 @@ const cards = [
         <p><strong></strong><span></span><small></small></p>
         <button type="button"><Icon name="file" />PDF</button>
         <button type="button" class="link"><Icon name="edit" />Corriger</button>
+        <button type="button" class="link danger"><Icon name="bin" /></button>
       </li>
     </template>
     <script>
@@ -434,6 +444,10 @@ const cards = [
   #history-list p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
   #history-list span, #history-list small { display: block; font-size: 15px; }
   #history-more { margin-top: 12px; }
+  .danger { color: var(--error); }
+  #history-list .danger { min-width: 44px; margin-right: -13px; }
+  #erase { margin-top: 28px; }
+  .primary.erase { background: var(--error); border-color: var(--error); color: #fff; }
   .search { position: relative; margin-bottom: 12px; }
   .search .icon { position: absolute; left: 14px; top: 15px; pointer-events: none; }
   .search input { padding-left: 46px; }
@@ -465,7 +479,9 @@ const cards = [
     #sign-title { font-size: 20px; letter-spacing: -.01em; }
     #sign-dialog { padding-inline: 14px; }
     #sign-dialog button { padding-inline: 14px; }
-    #history-list li { gap: 12px; }
+    #history-list li { flex-wrap: wrap; gap: 8px 16px; }
+    #history-list p { flex-basis: 100%; }
+    #history-list .danger { margin-left: auto; }
     #history-list button { gap: 6px; }
     #history-list button:not(.link) { padding-inline: 13px; }
     .bar button span, #create .icon { display: none; }
