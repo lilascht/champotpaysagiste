@@ -52,11 +52,15 @@ const jsonLd = {
     { '@type': 'City', name: business.city },
     { '@type': 'AdministrativeArea', name: 'Vendée' },
   ],
+  makesOffer: ['Création et aménagement de jardin', 'Entretien de jardin', 'Élagage et abattage'].map((name) => ({
+    '@type': 'Offer',
+    itemOffered: { '@type': 'Service', name: `${name} à ${business.city}` },
+  })),
 };
 ---
 
 <Page
-  title="Paysagiste à Saint-Jean-de-Monts (85) | Champot"
+  title="Paysagiste à Saint-Jean-de-Monts, Vendée (85) | Champot"
   description={`Création et entretien de jardins, élagage et abattage à Saint-Jean-de-Monts, en Vendée. Voyez nos réalisations et demandez un devis au ${business.phone.label}.`}
 >
   <script slot="head" is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
