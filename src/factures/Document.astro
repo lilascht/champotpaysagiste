@@ -301,6 +301,7 @@ const cards = [
       <h2 id="done-title"></h2>
       <p id="done-text" role="status"></p>
       <div id="done-problem" role="alert"></div>
+      <div id="done-saved" role="status"></div>
       <button type="button" class="primary" id="sign" hidden><Icon name="sign" /><b></b></button>
       <button type="button" class="primary" id="share"><Icon name="mail" />Préparer le mail</button>
       <a class="primary" id="download"><Icon name="download" />Enregistrer le PDF</a>
@@ -366,10 +367,12 @@ const cards = [
   .hint { font-size: 15px; margin-top: 5px; }
   label + .hint { margin: -5px 0 5px; }
   .error { color: var(--error); font-size: 15px; font-weight: 600; margin-top: 5px; }
-  .hint:empty, .error:empty, #done-problem:empty { display: none; }
-  #done-problem { padding: 14px 16px; border: 2px solid var(--error); border-radius: 12px; background: #fdece7; color: var(--error); text-align: left; }
-  #done-problem strong { display: block; margin-bottom: 4px; font-size: 19px; }
-  #done-problem p { margin: 0; font-weight: 600; }
+  .hint:empty, .error:empty, #done-problem:empty, #done-saved:empty { display: none; }
+  #done-problem, #done-saved { padding: 14px 16px; border: 2px solid var(--error); border-radius: 12px; background: #fdece7; color: var(--error); text-align: left; overflow-wrap: anywhere; }
+  #done-saved { border-color: #2f6b3f; background: #e9f3e4; color: #1f5030; }
+  #done-problem strong, #done-saved strong { display: block; margin-bottom: 4px; font-size: 19px; }
+  #done-problem p, #done-saved p { margin: 0; font-weight: 600; }
+  #done-saved .link { margin-top: 2px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
   .postal { grid-template-columns: 130px 1fr; }
   .short { max-width: 240px; }
@@ -499,6 +502,12 @@ const cards = [
     #sign-save .icon { display: none; }
   }
   /* An iPad on its side: more room to read the quote, the box stays wide. */
+  /* An iPad on its side: 44px stays the smallest size for a finger. */
+  @media (orientation: landscape) and (min-width: 900px) {
+    button:not(.link, .card), a.primary { min-height: 44px; padding: 8px 18px; font-size: 16px; }
+    .quiet { padding-inline: 14px; }
+    .card { padding: 12px 16px; }
+  }
   @media (orientation: landscape) and (min-height: 501px) {
     #sign-dialog[open] { grid-template-rows: auto minmax(0, 1fr) clamp(200px, 29dvh, 320px) auto; }
   }

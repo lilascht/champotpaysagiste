@@ -32,6 +32,8 @@ export async function drawPages(kind: Kind, invoice: Invoice) {
 
 /** The one to keep, with fields that can be changed, and the one to send, which cannot. */
 let files: { keep: File; send: File };
+// Touch points tell an iPad from a Mac, even with a trackpad.
+const isApple = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 let mail: ReturnType<typeof mailFor>;
 let shown: { kind: Kind; number: string };
 
@@ -101,13 +103,18 @@ export function takeReopened(): typeof shown | undefined {
   return saved ? JSON.parse(saved) : undefined;
 }
 
-/** Says in red what went wrong and what to do. Without a title, removes the message. */
+/** Says in red what went wrong and what to do. Without a title, removes the messages. */
 function problem(title = '', advice = '') {
+  say('done-problem', title, advice);
+  say('done-saved');
+}
+
+function say(id: string, title = '', text = '') {
   const strong = document.createElement('strong');
   const p = document.createElement('p');
   strong.textContent = title;
-  p.textContent = advice;
-  $('done-problem').replaceChildren(...(title ? [strong, p] : []));
+  p.textContent = text;
+  $(id).replaceChildren(...(title ? [strong, p] : []));
 }
 
 /** To call once this document is on screen again. */
@@ -118,7 +125,8 @@ export function askToPressAgain() {
 
 const canShare = (content: ShareData) => !shareFailed && !!navigator.canShare?.(content);
 
-async function share(content: ShareData) {
+/** "after" runs once the window is closed, unless it was cancelled. */
+async function share(content: ShareData, after?: () => void) {
   if (sharingSince) {
     // A double tap must not close the window that is opening.
     if (Date.now() - sharingSince > 1500) reopen();
@@ -129,6 +137,7 @@ async function share(content: ShareData) {
   try {
     await navigator.share(content);
     reopened = false;
+    after?.();
   } catch (error) {
     const { name } = error as Error;
     if (name === 'AbortError') return;
@@ -175,8 +184,23 @@ $('share').addEventListener('click', () => {
 $('download').addEventListener('click', (e) => {
   const content = { files: [files.keep] };
   problem();
-  if (!navigator.maxTouchPoints || !canShare(content)) return;
+  const { name } = files.keep;
+  if (!navigator.maxTouchPoints || !canShare(content)) return say('done-saved', 'PDF téléchargé', name);
   e.preventDefault();
-  share(content);
+  // The iPad does not say which button of the window was used, only that it was not cancelled.
+  share(content, () => {
+    say('done-saved', 'PDF enregistré', name);
+    if (isApple) $('done-saved').append(folderLink());
+  });
 });
+
+/** Opens the app Files on the folder for this kind of document. The iPad does not say where the file really went. */
+function folderLink() {
+  const folder = { facture: 'Factures', devis: 'Devis', avoir: 'Avoirs' }[shown.kind];
+  const link = document.createElement('a');
+  link.className = 'link';
+  link.textContent = `Ouvrir le dossier ${folder}`;
+  link.href = `shareddocuments://${encodeURI(`/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Champot Paysagiste/${folder}`)}`;
+  return link;
+}
 $('done-close').addEventListener('click', () => done.close());
