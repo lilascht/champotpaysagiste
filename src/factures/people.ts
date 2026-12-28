@@ -30,7 +30,9 @@ let shown = STEP;
 function row(client: Client) {
   const li = $<HTMLTemplateElement>('person-row').content.firstElementChild!.cloneNode(true) as HTMLElement;
   li.querySelector('strong')!.textContent = client.name;
-  li.querySelector('span')!.textContent = describe({ ...client, name: '' });
+  const [details, place] = li.querySelectorAll('span');
+  details.textContent = describe({ ...client, name: '', place: '' });
+  place.textContent = client.place && `Lieu des travaux : ${client.place}`;
   const [edit, bin] = li.querySelectorAll('button');
   edit.setAttribute('aria-label', `Modifier ${client.name}`);
   edit.addEventListener('click', () => open(client));

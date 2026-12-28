@@ -2,7 +2,7 @@ import { NO_CLIENT, type Client } from './invoice';
 
 export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
-export const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim(), c.phone, c.email, c.place && `travaux : ${c.place}`].filter(Boolean).join(', ');
+export const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim(), c.phone, c.email, c.place && `lieu des travaux : ${c.place}`].filter(Boolean).join(', ');
 
 /** What to sort by: the part in capitals, as in "Mr & Mme Jean DUPONT", or else the last word. */
 export function surname(name: string) {
