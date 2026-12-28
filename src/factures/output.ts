@@ -68,6 +68,7 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   mail = mailFor(kind, invoice);
   shown = { kind, number: invoice.number };
   problem();
+  say('done-mail');
   saved();
   unsaved = !old;
   fromList = old;
@@ -182,25 +183,21 @@ async function share(content: ShareData, after?: () => void) {
   }
 }
 
-/** Gmail removes the line breaks of a shared text, but keeps those of a formatted text that is pasted. */
-function copyMail() {
-  const html = document.createElement('div');
-  html.innerText = mail.text;
-  try {
-    navigator.clipboard.write([new ClipboardItem({
-      'text/plain': new Blob([mail.text], { type: 'text/plain' }),
-      'text/html': new Blob([html.innerHTML], { type: 'text/html' }),
-    })]).catch(console.warn);
-  } catch (error) {
-    console.warn(error);
-  }
+/** A shared file cannot come with a recipient, so the address is copied, ready to paste in the mail app. */
+function copyAddress() {
+  const show = (title: string, advice: string) => say('done-mail', title, `${mail.to}. ${advice}`);
+  if (!mail.to) return;
+  navigator.clipboard.writeText(mail.to).then(
+    () => show('Adresse copiée', 'Dans Gmail, appuyez longtemps sur la case «\u00a0À\u00a0», puis Coller.'),
+    () => show('Adresse du client', 'À écrire dans la case «\u00a0À\u00a0» de Gmail.'),
+  );
 }
 
 $('share').addEventListener('click', () => {
   const content = { files: [files.send], title: mail.subject, text: mail.text };
   if (canShare(content)) {
     // Not on a second try, to leave nothing that could block the share.
-    if (!reopened) copyMail();
+    if (!reopened) copyAddress();
     return void share(content);
   }
   // Without sharing, a page can open a mail but cannot attach a file to it.

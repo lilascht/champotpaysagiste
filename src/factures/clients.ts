@@ -2,7 +2,7 @@ import { NO_CLIENT, type Client } from './invoice';
 
 export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
-export const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim(), c.email, c.place && `travaux : ${c.place}`].filter(Boolean).join(', ');
+export const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim(), c.phone, c.email, c.place && `travaux : ${c.place}`].filter(Boolean).join(', ');
 
 /** What to sort by: the part in capitals, as in "Mr & Mme Jean DUPONT", or else the last word. */
 export function surname(name: string) {
@@ -43,12 +43,19 @@ const HEADERS: [keyof Client | 'firstName', RegExp][] = [
   ['postalCode', /^(code ?postal|cp|c\.p\.?)$/],
   ['city', /^(ville|commune|localite)s?$/],
   ['address', /^(adresse|rue|voie)s?( postale| 1)?$/],
+  ['phone', /^(numero( de)? )?(tel(ephone)?|mobile|portable)s?\.?$/],
   ['email', /^(adresse )?(e-?mail|mail|courriel)s?$/],
   ['place', /^(lieux?|adresse)( des)? (travaux|chantier)$/],
   ['extraName', /^(entreprise|nom complementaire)$/],
   ['poBox', /^(boite postale|b\.?p\.?)$/],
   ['name', /^(noms?|clients?|raison sociale|societe)( du client| complet| de famille)?$/],
 ];
+
+/** 0612345678 → 06 12 34 56 78. Spreadsheets also drop the first zero. */
+const phone = (text: string) => {
+  const digits = text.replace(/[\s.]/g, '').replace(/^(?=[1-9]\d{8}$)/, '0');
+  return /^0\d{9}$/.test(digits) ? digits.replace(/(?=(..)+$)\B/g, ' ') : text;
+};
 
 /** Reads clients in the order name, address, postal code, city, or in any order when the first row has headers. */
 export function readClients(text: string): Client[] {
@@ -68,7 +75,7 @@ export function readClients(text: string): Client[] {
     if (joined && !(postalCode && city)) [, postalCode, city] = joined;
     // Spreadsheets drop the first zero of 01000.
     if (/^\d{4}$/.test(postalCode)) postalCode = `0${postalCode}`;
-    if (name) clients.set(plain(name), { ...NO_CLIENT, name, extraName: get('extraName'), address, poBox: get('poBox'), postalCode, city, email: get('email'), place: get('place') });
+    if (name) clients.set(plain(name), { ...NO_CLIENT, name, extraName: get('extraName'), address, poBox: get('poBox'), postalCode, city, phone: phone(get('phone')), email: get('email'), place: get('place') });
   }
   return [...clients.values()];
 }

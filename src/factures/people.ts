@@ -113,11 +113,19 @@ $<HTMLFormElement>('person-form').addEventListener('submit', (e) => {
 const importer = $<HTMLDialogElement>('import');
 const importText = $<HTMLTextAreaElement>('import-text');
 
+/** Adds the imported clients to the list, or keeps only them. */
+function combine(saved: Client[], found: Client[]) {
+  const merged = mergeClients(saved, found);
+  if (!$('import-replace').checked || !found.length) return { ...merged, removed: 0 };
+  return { ...merged, clients: found, removed: merged.clients.length - found.length };
+}
+
 function previewImport(message = '') {
   const found = readClients(importText.value);
-  const { added, updated } = mergeClients(clients(), found);
+  const { added, updated, removed } = combine(clients(), found);
   const summary = message
-    || [count(added, 'nouveau client', 'nouveaux clients'), count(updated, 'client mis à jour', 'clients mis à jour')].filter(Boolean).join(', ');
+    || [count(added, 'nouveau client', 'nouveaux clients'), count(updated, 'client mis à jour', 'clients mis à jour'),
+      count(removed, 'fiche absente du fichier sera supprimée', 'fiches absentes du fichier seront supprimées')].filter(Boolean).join(', ');
   const items = found.slice(0, 3).map(describe);
   if (found.length > 3) items.push(`et ${found.length - 3} de plus`);
   const ul = document.createElement('ul');
@@ -129,7 +137,9 @@ function previewImport(message = '') {
   $<HTMLButtonElement>('import-save').disabled = !found.length;
 }
 
+$('import-replace').addEventListener('change', () => previewImport());
 $('open-import').addEventListener('click', () => {
+  $('import-replace').checked = false;
   importText.value = '';
   previewImport();
   importer.showModal();
@@ -149,8 +159,8 @@ $('import-file').addEventListener('change', async () => {
 });
 $('import-save').addEventListener('click', () => {
   const found = readClients(importText.value);
-  const { added, updated } = mergeClients(clients(), found);
-  if (!save((saved) => mergeClients(saved, found).clients)) return;
+  const { added, updated } = combine(clients(), found);
+  if (!save((saved) => combine(saved, found).clients)) return;
   importer.close();
   $('people-search').value = '';
   shown = STEP;

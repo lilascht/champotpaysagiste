@@ -446,8 +446,8 @@ async function create() {
   const before = invoice.number === store.created ? store.invoices.find((i) => i.number === invoice.number) : undefined;
   if (before?.signature) {
     const { signature, ...unsigned } = before;
-    // The email is not printed: adding it does not change what was signed.
-    const signed = { ...unsigned, client: { ...unsigned.client, email: invoice.client.email } };
+    // The phone and the email are not printed: adding them does not change what was signed.
+    const signed = { ...unsigned, client: { ...unsigned.client, phone: invoice.client.phone, email: invoice.client.email } };
     if (JSON.stringify(signed) === JSON.stringify(invoice)) invoice.signature = signature;
     else if (!confirm('Ce devis est déjà signé. Vos changements effacent la signature : le client devra signer à nouveau. Continuer ?')) return;
   }

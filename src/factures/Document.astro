@@ -141,11 +141,17 @@ const cards = [
               <input id="city" name="city" autocapitalize="words" />
             </div>
           </div>
-          <div class="field">
-            <label for="email">Email</label>
-            <input id="email" name="email" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="email-hint" />
-            <p class="hint" id="email-hint">Il n’est pas écrit sur le PDF.</p>
+          <div class="pair">
+            <div class="field">
+              <label for="phone">Téléphone</label>
+              <input id="phone" name="phone" type="tel" aria-describedby="contact-hint" />
+            </div>
+            <div class="field">
+              <label for="email">Email</label>
+              <input id="email" name="email" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="contact-hint" />
+            </div>
           </div>
+          <p class="hint contact" id="contact-hint">Ils ne sont pas écrits sur le PDF.</p>
           <button type="button" class="link" id="forget" hidden><Icon name="bin" />Oublier ce client</button>
         </section>
 
@@ -330,9 +336,15 @@ const cards = [
             <input id="person-city" autocapitalize="words" />
           </div>
         </div>
-        <div class="field">
-          <label for="person-email">Email</label>
-          <input id="person-email" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" />
+        <div class="pair">
+          <div class="field">
+            <label for="person-phone">Téléphone</label>
+            <input id="person-phone" type="tel" />
+          </div>
+          <div class="field">
+            <label for="person-email">Email</label>
+            <input id="person-email" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" />
+          </div>
         </div>
         <div class="field">
           <label for="person-place">Lieu des travaux</label>
@@ -348,13 +360,14 @@ const cards = [
 
     <dialog id="import" aria-labelledby="import-title">
       <h2 id="import-title">Importer des clients</h2>
-      <p id="import-help">Copiez vos clients depuis Excel ou Google Sheets, puis collez-les ici. Colonnes : nom, adresse, code postal, ville. Avec des titres en première ligne, vous pouvez ajouter « Entreprise », « Boîte postale », « Email » et « Lieu des travaux ».</p>
+      <p id="import-help">Copiez vos clients depuis Excel ou Google Sheets, puis collez-les ici. Colonnes : nom, adresse, code postal, ville. Avec des titres en première ligne, vous pouvez ajouter « Entreprise », « Boîte postale », « Téléphone », « Email » et « Lieu des travaux ».</p>
       <div class="field">
         <label for="import-text">Liste des clients</label>
         <textarea id="import-text" rows="6" wrap="off" aria-describedby="import-help"></textarea>
       </div>
       <button type="button" id="import-pick"><Icon name="file" />Choisir un fichier CSV</button>
       <input type="file" id="import-file" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="Fichier CSV" hidden />
+      <label class="choice"><input type="checkbox" id="import-replace" />Remplacer toute ma liste</label>
       <div id="import-preview" aria-live="polite"></div>
       <button type="button" class="primary" id="import-save" disabled><Icon name="check" />Importer</button>
       <button type="button" class="quiet" id="import-close"><Icon name="close" />Annuler</button>
@@ -387,12 +400,13 @@ const cards = [
         <div class="step">
           <h3 id="save-title"></h3>
           <a class="button primary" id="download"><Icon name="download" />Enregistrer le PDF</a>
-          <div id="done-saved" role="status"></div>
+          <div id="done-saved" class="green" role="status"></div>
         </div>
         <div id="done-problem" role="alert"></div>
         <div class="step">
           <h3>Ensuite</h3>
           <button type="button" id="share"><Icon name="mail" />Envoyer par mail</button>
+          <div id="done-mail" class="green" role="status"></div>
           <button type="button" id="convert" hidden><Icon name="file" />Transformer en facture</button>
           <button type="button" id="next"><Icon name="plus" /><b data-say="Faire {another}"></b></button>
         </div>
@@ -461,13 +475,14 @@ const cards = [
   :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   [aria-invalid=true] { border: 2px solid var(--error); }
   .hint { font-size: 15px; margin-top: 5px; }
+  .contact { margin: -8px 0 8px; }
   label + .hint { margin: -5px 0 5px; }
   .error { color: var(--error); font-size: 15px; font-weight: 600; margin-top: 5px; }
-  .hint:empty, .error:empty, #done-problem:empty, #done-saved:empty, #from-quote:empty { display: none; }
-  #done-problem, #done-saved { padding: 14px 16px; border: 2px solid var(--error); border-radius: 12px; background: #fdece7; color: var(--error); text-align: left; overflow-wrap: anywhere; }
-  #done-saved { border-color: #2f6b3f; background: #e9f3e4; color: #1f5030; }
-  #done-problem strong, #done-saved strong { display: block; margin-bottom: 4px; font-size: 19px; }
-  #done-problem p, #done-saved p { margin: 0; font-weight: 600; }
+  .hint:empty, .error:empty, #done-problem:empty, .green:empty, #from-quote:empty { display: none; }
+  #done-problem, .green { padding: 14px 16px; border: 2px solid var(--error); border-radius: 12px; background: #fdece7; color: var(--error); text-align: left; overflow-wrap: anywhere; }
+  .green { border-color: #2f6b3f; background: #e9f3e4; color: #1f5030; }
+  #done-problem strong, .green strong { display: block; margin-bottom: 4px; font-size: 19px; }
+  #done-problem p, .green p { margin: 0; font-weight: 600; }
   #done-saved .link { margin-top: 2px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
   .postal { grid-template-columns: 130px 1fr; }
