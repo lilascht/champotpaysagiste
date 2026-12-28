@@ -52,10 +52,8 @@ function remove(kind: Kind, invoice: Invoice) {
 
 const eraseDialog = $<HTMLDialogElement>('erase-dialog');
 $('erase').addEventListener('click', () => {
-  const { length } = readStore('facture').clients;
   $<HTMLInputElement>('erase-clients').checked = false;
-  $('erase-clients-label').hidden = !length;
-  $('erase-clients-label').querySelector('span')!.textContent = length > 1 ? `Effacer aussi les ${length} clients` : 'Effacer aussi le client enregistré';
+  $('erase-clients-label').hidden = !readStore('facture').clients.length;
   eraseDialog.showModal();
 });
 $('erase-close').addEventListener('click', () => eraseDialog.close());
@@ -102,8 +100,8 @@ export function showHome() {
       : store.last ? `Prochain numéro : ${nextNumber(store.last.number)}` : '';
   });
 
-  const people = stores[0].clients.length;
-  $('card-clients').textContent = people ? `${people} client${people > 1 ? 's' : ''}` : 'Ajouter ou importer';
+  // No total here: the home screen can be shown to a client.
+  $('card-clients').textContent = 'Ajouter, modifier, importer';
 
   // Newest date first. Documents of the same day and kind stay in the order they were created.
   const rows = stores
