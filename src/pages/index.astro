@@ -90,7 +90,6 @@ const jsonLd = {
         <circle cx="100" cy="100" r="31" fill="#103e2b" />
         <circle cx="100" cy="100" r="15" fill="#ddf978" />
       </svg>
-      <button type="button" hidden>Changer de jardin</button>
     </div>
   </section>
 
@@ -138,8 +137,9 @@ const jsonLd = {
       <p>Nous dessinons les circulations avec des allées, du dallage ou du pavage. Murets, clôtures, plantations et arrosage intégré complètent l’aménagement.</p>
       <h3>Entretien des jardins</h3>
       <p>Pour suivre votre jardin tout au long de l’année, nous proposons des contrats annuels d’entretien des parcs et espaces verts.</p>
+      <p>Pour les particuliers, nous proposons aussi l’entretien du jardin en service à la personne. Grâce au crédit d’impôt immédiat de 50 %, vous ne payez que la moitié de la facture.</p>
       <h3>Élagage et abattage</h3>
-      <p>Un arbre prend trop de place près de la maison ? Nous étudions avec vous les possibilités de taille, de restructuration ou d’abattage.</p>
+      <p>Un arbre devient gênant pour la maison ? Nous étudions avec vous les possibilités de taille, de restructuration ou d’abattage.</p>
     </div>
   </section>
 
@@ -172,14 +172,22 @@ const jsonLd = {
   const arch = document.querySelector('.arch')!;
   const pictures = [...arch.querySelectorAll('picture')];
   const flower = arch.querySelector('svg')!;
-  const change = arch.querySelector('button')!;
   let turns = 0;
-  change.hidden = false;
-  change.onclick = () => {
-    turns++;
-    pictures.forEach((picture, i) => (picture.hidden = i !== turns % pictures.length));
-    flower.style.rotate = `${turns * 90}deg`;
-  };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Unhide after load so the other photos never compete with the first one.
+    addEventListener('load', () => {
+      pictures.forEach((picture, i) => {
+        picture.classList.toggle('off', i > 0);
+        picture.hidden = false;
+      });
+      setInterval(() => {
+        if (document.hidden) return;
+        turns++;
+        pictures.forEach((picture, i) => picture.classList.toggle('off', i !== turns % pictures.length));
+        flower.style.rotate = `${turns * 90}deg`;
+      }, 3000);
+    });
+  }
 
   const dialog = document.querySelector('dialog')!;
   const image = dialog.querySelector('img')!;

@@ -1,6 +1,6 @@
 ---
 import { Font, Picture } from 'astro:assets';
-import logo from '../assets/logo.png';
+import logo from '../assets/logo-lavande-massif.png';
 import '../styles.css';
 
 interface Props {
@@ -40,7 +40,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site).href;
   <body>
     <header class="top">
       <a class="logo" href="/">
-        <Picture src={logo} formats={['avif']} fallbackFormat="webp" widths={[260, 520]} sizes="260px" loading="eager" alt="Champot SARL Paysagiste, accueil" />
+        <Picture src={logo} formats={['avif']} fallbackFormat="webp" widths={[260, 520]} sizes="260px" loading="eager" alt="Champot Paysagiste, accueil" />
       </a>
       <slot name="nav" />
     </header>
