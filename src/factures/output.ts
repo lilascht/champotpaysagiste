@@ -59,6 +59,8 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   shown = { kind, number: invoice.number };
   problem();
   $('next').hidden = $('edit').hidden = old;
+  // They explain the window of the iPad, which a computer does not show.
+  $('share-hint').hidden = $('download-hint').hidden = !navigator.maxTouchPoints || !navigator.canShare?.({ files: [files.keep] });
   $('done-close').hidden = !old;
   $('done-title').textContent = `${words.name} ${invoice.number} ${invoice.signature ? 'signé' : words.ready}`;
   $('done-text').textContent = `${invoice.client.name}, ${money(totals(invoice).due)} €${words.toPay}.`;
@@ -141,9 +143,27 @@ async function share(content: ShareData) {
   }
 }
 
+/** Gmail removes the line breaks of a shared text, but keeps those of a formatted text that is pasted. */
+function copyMail() {
+  const html = document.createElement('div');
+  html.innerText = mail.text;
+  try {
+    navigator.clipboard.write([new ClipboardItem({
+      'text/plain': new Blob([mail.text], { type: 'text/plain' }),
+      'text/html': new Blob([html.innerHTML], { type: 'text/html' }),
+    })]).catch(console.warn);
+  } catch (error) {
+    console.warn(error);
+  }
+}
+
 $('share').addEventListener('click', () => {
   const content = { files: [files.send], title: mail.subject, text: mail.text };
-  if (canShare(content)) return void share(content);
+  if (canShare(content)) {
+    // Not on a second try, to leave nothing that could block the share.
+    if (!reopened) copyMail();
+    return void share(content);
+  }
   // Without sharing, a page can open a mail but cannot attach a file to it.
   problem();
   const url = URL.createObjectURL(files.send);
