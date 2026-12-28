@@ -1,5 +1,5 @@
 import fontkit from '@pdf-lib/fontkit';
-import { LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import { LineCapStyle, PDFDocument, PDFName, PDFNumber, PDFString, rgb, TextAlignment, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import { business } from '../data/business';
 import { WORDS, type Kind } from './words';
 import { lineTotal, money, numbered, parse, quantity, totals, type Invoice, type Line } from './invoice';
@@ -38,7 +38,7 @@ const longDate = (iso: string) => {
   return d === 1 ? text.replace(/^1 /, '1er ') : text;
 };
 
-export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regular' | 'bold', ArrayBuffer>, kind: Kind = 'facture') {
+export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regular' | 'bold', ArrayBuffer>, kind: Kind = 'facture', editable = false) {
   const credit = kind === 'avoir';
   const quote = kind === 'devis';
   const { name: documentName } = WORDS[kind];
@@ -83,12 +83,40 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
       return out;
     });
 
-  type Style = { font?: PDFFont; size?: number; color?: RGB; align?: 'left' | 'right' | 'center' };
-  const write = (page: PDFPage, text: string, x: number, top: number, { font = regular, size = 9.5, color = ink, align = 'left' }: Style = {}) => {
+  type Style = {
+    font?: PDFFont; size?: number; color?: RGB; align?: 'left' | 'right' | 'center';
+    /** Name of the field and the space it can use, for a text that can be changed in an editable PDF. */
+    field?: [name: string, from: number, to: number, background?: RGB];
+  };
+  const names = new Map<string, number>();
+  const appleFonts = new Set<string>();
+  const addField = (page: PDFPage, value: string, top: number, { font, size, color, align, field }: Required<Style>) => {
+    const [label, from, to, background] = field;
+    const count = (names.get(label) ?? 0) + 1;
+    names.set(label, count);
+    const input = pdf.getForm().createTextField(`${label} ${count}`);
+    // The library centers the text in the field, so this height keeps the text on its line.
+    const height = size * 1.45;
+    const middle = (height - font.heightAtSize(size, { descender: false })) / 2;
+    input.setText(value);
+    input.setAlignment({ left: TextAlignment.Left, right: TextAlignment.Right, center: TextAlignment.Center }[align]);
+    input.addToPage(page, { x: from - 1, y: HEIGHT - top - middle, width: to - from + 2, height, font, textColor: color, backgroundColor: background, borderColor: undefined, borderWidth: 0 });
+    input.setFontSize(size);
+    input.updateAppearances(font);
+    // Apple's viewers draw the fields themselves. They only read the settings of the widget, and only know
+    // fonts installed on the device: Chalkboard is the one closest to Comic Sans on an iPad.
+    const name = font === bold ? 'ChalkboardSE-Bold' : 'ChalkboardSE-Light';
+    const { dict } = input.acroField.getWidgets()[0];
+    dict.set(PDFName.of('Q'), PDFNumber.of({ left: 0, center: 1, right: 2 }[align]));
+    dict.set(PDFName.of('DA'), PDFString.of(`${color.red} ${color.green} ${color.blue} rg /${name} ${size} Tf`));
+    appleFonts.add(name);
+  };
+  const write = (page: PDFPage, text: string, x: number, top: number, { font = regular, size = 9.5, color = ink, align = 'left', field }: Style = {}) => {
     const value = clean(text);
     const width = font.widthOfTextAtSize(value, size);
     const start = align === 'right' ? x - width : align === 'center' ? x - width / 2 : x;
-    page.drawText(value, { x: start, y: HEIGHT - top, font, size, color });
+    if (editable && field) addField(page, value, top, { font, size, color, align, field });
+    else page.drawText(value, { x: start, y: HEIGHT - top, font, size, color });
     if (value.trim()) shapes.get(page)!.push({ type: 'text', text: value, x: start, y: top, width, size, bold: font === bold, color: css(color) });
     return width;
   };
@@ -135,14 +163,15 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
     write(page, `Tél. : ${business.phone.label}   Mobile : ${business.mobile.label}`, center, 102, { font: bold, size: 8.5, color: brown, align: 'center' });
     write(page, 'www.champotpaysagiste.fr', center, 115, { size: 9, color: grey, align: 'center' });
 
-    write(page, `${documentName.toUpperCase()} N° ${invoice.number}`, LEFT, 165, { font: bold, size: 12, color: green });
-    if (invoice.date) write(page, `Le ${longDate(invoice.date)}`, LEFT, 184, { size: 10 });
-    client.forEach(([line, font], i) => write(page, line, 365, 165 + i * 14, { font, size: 10 }));
+    const heading = write(page, `${documentName.toUpperCase()} N° `, LEFT, 165, { font: bold, size: 12, color: green });
+    write(page, invoice.number, LEFT + heading, 165, { font: bold, size: 12, color: green, field: ['Numéro', LEFT + heading, 340] });
+    if (invoice.date) write(page, `Le ${longDate(invoice.date)}`, LEFT, 184, { size: 10, field: ['Date', LEFT, 340] });
+    client.forEach(([line, font], i) => write(page, line, 365, 165 + i * 14, { font, size: 10, field: ['Client', 365, RIGHT] }));
 
     ([['Descriptif :', subject, subjectTop], ['Lieu des travaux :', place, placeTop]] as const).forEach(([label, lines, y]) => {
       if (!lines.join('')) return;
       write(page, label, LEFT, y, { font: bold });
-      lines.forEach((line, i) => write(page, line, 140, y + i * 13));
+      lines.forEach((line, i) => write(page, line, 140, y + i * 13, { field: [label.replace(' :', ''), 140, RIGHT] }));
     });
 
     box(page, LEFT, tableTop, RIGHT, tableBottom);
@@ -179,8 +208,8 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
     write(page, line.unit, (COLUMNS[1] + COLUMNS[2]) / 2, top, { align: 'center' });
     const total = lineTotal(line);
     if (total === null) return;
-    write(page, money(total), COLUMNS[5] - 5, top, { align: 'right' });
-    write(page, line.vat === 10 ? '1' : '2', (COLUMNS[5] + COLUMNS[6]) / 2, top, { align: 'center', color: green });
+    write(page, money(total), COLUMNS[5] - 5, top, { align: 'right', field: ['Total', COLUMNS[4] + 2, COLUMNS[5] - 5] });
+    write(page, line.vat === 10 ? '1' : '2', (COLUMNS[5] + COLUMNS[6]) / 2, top, { align: 'center', color: green, field: ['TVA', COLUMNS[5] + 2, COLUMNS[6] - 2] });
   };
 
   const rows = numbered(invoice.lines.filter((line) => !line.flat));
@@ -200,18 +229,18 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
         page = newPage();
         top = tableTop + 36;
       }
-      const width = write(page, row, LEFT + 6, top, { font: title ? bold : regular });
+      const width = write(page, row, LEFT + 6, top, { font: title ? bold : regular, field: [title ? 'Catégorie' : 'Désignation', LEFT + 6, COLUMNS[1] - 4] });
       if (title) rule(page, LEFT + 6, top + 2, LEFT + 6 + width, top + 2, 0.7);
       const total = lineTotal(line);
       if (i === 0 && qty !== null) {
-        write(page, line.unit, (COLUMNS[1] + COLUMNS[2]) / 2, top, { align: 'center' });
+        write(page, line.unit, (COLUMNS[1] + COLUMNS[2]) / 2, top, { align: 'center', field: ['Unité', COLUMNS[1] + 2, COLUMNS[2] - 2] });
         const size = Math.min(9.5, (9.5 * (COLUMNS[3] - COLUMNS[2] - 8)) / regular.widthOfTextAtSize(qty, 9.5));
-        write(page, qty, COLUMNS[3] - 5, top, { align: 'right', size });
+        write(page, qty, COLUMNS[3] - 5, top, { align: 'right', size, field: ['Quantité', COLUMNS[2] + 2, COLUMNS[3] - 5] });
       }
       if (i === 0 && total !== null) {
-        write(page, money(parse(line.price)!), COLUMNS[4] - 5, top, { align: 'right' });
-        write(page, money(total), COLUMNS[5] - 5, top, { align: 'right' });
-        write(page, line.vat === 10 ? '1' : '2', (COLUMNS[5] + COLUMNS[6]) / 2, top, { align: 'center', color: green });
+        write(page, money(parse(line.price)!), COLUMNS[4] - 5, top, { align: 'right', field: ['Prix', COLUMNS[3] + 2, COLUMNS[4] - 5] });
+        write(page, money(total), COLUMNS[5] - 5, top, { align: 'right', field: ['Total', COLUMNS[4] + 2, COLUMNS[5] - 5] });
+        write(page, line.vat === 10 ? '1' : '2', (COLUMNS[5] + COLUMNS[6]) / 2, top, { align: 'center', color: green, field: ['TVA', COLUMNS[5] + 2, COLUMNS[6] - 2] });
       }
       top += 13;
     });
@@ -285,7 +314,7 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
     write(page, label, (cols[i] + cols[i + 1]) / 2, T + 12.5, { font: bold, size: 9, align: 'center' }));
   const row = (label: string, values: number[], y: number, font: PDFFont) => {
     write(page, label, LEFT + 6, y, { font, size: 9 });
-    values.forEach((v, i) => write(page, money(v), cols[i + 2] - 6, y, { font, size: 9, align: 'right' }));
+    values.forEach((v, i) => write(page, money(v), cols[i + 2] - 6, y, { font, size: 9, align: 'right', field: [label, cols[i + 1] + 2, cols[i + 2] - 6, yellow] }));
   };
   sum.rates.forEach((r, i) => row(`${i + 1}/ ${r.rate} %`, [r.base, r.vat, r.total], T + 31 + i * 16, regular));
   row('Totaux', [sum.base, sum.vat, sum.total], T + 66.5, bold);
@@ -297,8 +326,16 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
   ] as const).forEach(([label, value, font, size, offset]) => {
     const y = T + offset;
     write(page, `${label} :`, 340, y, { font, size });
-    write(page, `${money(value)} €`, RIGHT - 10, y, { font, size, align: 'right' });
+    write(page, `${money(value)} €`, RIGHT - 10, y, { font, size, align: 'right', field: [label, 435, RIGHT - 10, yellow] });
   });
+
+  if (appleFonts.size) {
+    const form = pdf.getForm().acroForm.dict;
+    const resources = pdf.context.obj({ Font: Object.fromEntries([...appleFonts].map((name) => [name, pdf.context.obj({
+      Type: 'Font', Subtype: 'TrueType', BaseFont: name, Encoding: 'WinAnsiEncoding',
+    })])) });
+    form.set(PDFName.of('DR'), resources);
+  }
 
   const pages = pdf.getPages();
   pages.forEach((p, i) => {

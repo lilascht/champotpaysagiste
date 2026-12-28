@@ -20,9 +20,9 @@ const load = async (url: string) => {
   return response.arrayBuffer();
 };
 
-export async function draw(kind: Kind, invoice: Invoice) {
+export async function draw(kind: Kind, invoice: Invoice, editable = false) {
   const [image, regular, bold] = await Promise.all([logo, fonts.regular, fonts.bold].map(load));
-  return drawInvoice(invoice, { logo: image, regular, bold }, kind);
+  return drawInvoice(invoice, { logo: image, regular, bold }, kind, editable);
 }
 
 export async function drawPages(kind: Kind, invoice: Invoice) {
@@ -30,14 +30,21 @@ export async function drawPages(kind: Kind, invoice: Invoice) {
   return pages.map((shapes, i) => drawPage(shapes, logo, `Page ${i + 1} sur ${pages.length}`));
 }
 
-let file: File | undefined;
+/** The one to keep, with fields that can be changed, and the one to send, which cannot. */
+let files: { keep: File; send: File };
 let mail: ReturnType<typeof mailFor>;
 
 export async function makeFile(kind: Kind, invoice: Invoice) {
-  const { pdf } = await draw(kind, invoice);
-  const bytes = await pdf.save();
   const fileName = `${WORDS[kind].name} ${invoice.number} ${invoice.client.name}${invoice.signature ? ' signé' : ''}`.replace(/[\\/:*?"<>|]+/g, '-');
-  file = new File([bytes as BlobPart], `${fileName}.pdf`, { type: 'application/pdf' });
+  const make = async (editable: boolean) => {
+    const { pdf } = await draw(kind, invoice, editable);
+    // The fields already look right: the library would draw them again with another font.
+    const bytes = await pdf.save({ updateFieldAppearances: false });
+    return new File([bytes as BlobPart], `${fileName}.pdf`, { type: 'application/pdf' });
+  };
+  const send = await make(false);
+  // What the client signed must not change afterwards.
+  files = { send, keep: invoice.signature ? send : await make(true) };
 }
 
 /** Offers the last file made, and lets the client sign a quote: "keep" saves it once signed. From the list of old documents, there is nothing to correct or to start again. */
@@ -45,8 +52,8 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
   const words = WORDS[kind];
   const link = $<HTMLAnchorElement>('download');
   if (link.href) URL.revokeObjectURL(link.href);
-  link.href = URL.createObjectURL(file!);
-  link.download = file!.name;
+  link.href = URL.createObjectURL(files.keep);
+  link.download = files.keep.name;
   mail = mailFor(kind, invoice);
   $('next').hidden = $('edit').hidden = old;
   $('done-close').hidden = !old;
@@ -73,16 +80,27 @@ export function showFile(kind: Kind, invoice: Invoice, keep: (signed: Invoice) =
 }
 
 $('share').addEventListener('click', () => {
-  const content = { files: [file!], title: mail.subject, text: mail.text };
+  const content = { files: [files.send], title: mail.subject, text: mail.text };
   if (navigator.canShare?.(content)) {
     navigator.share(content).catch((error) => {
-      if (error.name !== 'AbortError') $('done-text').textContent = 'Le mail n’a pas pu être préparé. Téléchargez le PDF à la place.';
+      if (error.name !== 'AbortError') $('done-text').textContent = 'Le mail n’a pas pu être préparé. Enregistrez le PDF à la place.';
     });
     return;
   }
   // Without sharing, a page can open a mail but cannot attach a file to it.
-  $('download').click();
+  const url = URL.createObjectURL(files.send);
+  Object.assign(document.createElement('a'), { href: url, download: files.send.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
   $('done-text').textContent = 'Le PDF est téléchargé. Ajoutez-le au mail qui vient de s’ouvrir.';
   location.href = `mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.text.replaceAll('\n', '\r\n'))}`;
+});
+// On a tablet or a phone, the share sheet can save in a folder or run a shortcut that does it.
+$('download').addEventListener('click', (e) => {
+  const content = { files: [files.keep] };
+  if (!matchMedia('(pointer: coarse)').matches || !navigator.canShare?.(content)) return;
+  e.preventDefault();
+  navigator.share(content).catch((error) => {
+    if (error.name !== 'AbortError') $('done-text').textContent = 'Le PDF n’a pas pu être enregistré. Réessayez.';
+  });
 });
 $('done-close').addEventListener('click', () => done.close());
