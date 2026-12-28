@@ -1,0 +1,16 @@
+{
+  "id": "/factures/",
+  "name": "Factures Champot Paysagiste",
+  "short_name": "Factures",
+  "lang": "fr",
+  "start_url": "/factures/",
+  "scope": "/factures",
+  "display": "standalone",
+  "background_color": "#f8f6e8",
+  "theme_color": "#f8f6e8",
+  "icons": [
+    { "src": "/factures-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/factures-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/factures-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

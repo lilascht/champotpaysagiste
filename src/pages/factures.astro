@@ -1,0 +1,306 @@
+---
+import { Font, getImage } from 'astro:assets';
+import bold from '../assets/fonts/comic-relief-bold.ttf?url';
+import regular from '../assets/fonts/comic-relief.ttf?url';
+import logo from '../assets/logo-lavande-massif.png';
+
+const image = await getImage({ src: logo, format: 'png', width: 640 });
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Factures | Champot Paysagiste</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#f8f6e8" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="apple-mobile-web-app-title" content="Factures" />
+    <link rel="manifest" href="/factures.webmanifest" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <Font cssVariable="--display" preload />
+    <Font cssVariable="--text" preload />
+  </head>
+  <body>
+    <header>
+      <img id="logo" src={image.src} width="640" height="304" alt="Champot Paysagiste" />
+      <button type="button" class="quiet" id="reset">Tout effacer</button>
+    </header>
+
+    <main>
+      <h1>Nouvelle facture</h1>
+      <p id="offline" class="note" hidden>Vous êtes hors ligne. Vous pouvez créer vos factures normalement.</p>
+      <p id="storage" class="note" role="alert" hidden>Cet appareil n’a pas pu enregistrer les données. Gardez bien le PDF et notez le numéro de la facture.</p>
+
+      <form id="form" novalidate autocomplete="off">
+        <section>
+          <div class="pair">
+            <div class="field">
+              <label for="number">Numéro de facture</label>
+              <input id="number" name="number" aria-describedby="number-hint number-error" />
+              <p class="hint" id="number-hint"></p>
+              <p class="error" id="number-error"></p>
+            </div>
+            <div class="field">
+              <label for="date">Date</label>
+              <input id="date" name="date" type="date" aria-describedby="date-error" />
+              <p class="error" id="date-error"></p>
+            </div>
+          </div>
+          <button type="button" class="link" id="reopen" hidden></button>
+        </section>
+
+        <section>
+          <div class="heading">
+            <h2>Client</h2>
+            <button type="button" class="link" id="open-import">Importer des clients</button>
+          </div>
+          <div class="field combo">
+            <label for="name">Nom</label>
+            <input id="name" name="name" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="clients" aria-describedby="name-error" autocapitalize="words" />
+            <ul id="clients" role="listbox" aria-label="Clients enregistrés" hidden></ul>
+            <p class="error" id="name-error"></p>
+          </div>
+          <div class="field">
+            <label for="address">Adresse</label>
+            <input id="address" name="address" />
+          </div>
+          <div class="pair postal">
+            <div class="field">
+              <label for="postalCode">Code postal</label>
+              <input id="postalCode" name="postalCode" inputmode="numeric" maxlength="5" />
+            </div>
+            <div class="field">
+              <label for="city">Ville</label>
+              <input id="city" name="city" autocapitalize="words" />
+            </div>
+          </div>
+          <button type="button" class="link" id="forget" hidden>Oublier ce client</button>
+        </section>
+
+        <section>
+          <h2>Travaux</h2>
+          <div class="pair">
+            <div class="field">
+              <label for="subject">Descriptif</label>
+              <input id="subject" name="subject" />
+            </div>
+            <div class="field">
+              <label for="place">Lieu des travaux</label>
+              <input id="place" name="place" />
+            </div>
+          </div>
+          <div id="groups"></div>
+          <p class="error" id="lines-error" tabindex="-1"></p>
+          <button type="button" id="add-group">Ajouter une catégorie</button>
+        </section>
+
+        <section>
+          <h2>Total</h2>
+          <div class="field short">
+            <label for="deposit">Acompte déjà versé (€)</label>
+            <input id="deposit" name="deposit" inputmode="decimal" placeholder="0,00" aria-describedby="deposit-error" />
+            <p class="error" id="deposit-error"></p>
+          </div>
+          <dl id="totals"></dl>
+        </section>
+
+        <div class="bar">
+          <p>Net à payer <output id="due">0,00 €</output></p>
+          <button type="button" id="preview" aria-label="Voir l’aperçu de la facture">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+            <span>Aperçu</span>
+          </button>
+          <button class="primary" id="create">Créer<span> la facture</span></button>
+        </div>
+      </form>
+    </main>
+
+    <template id="work">
+      <li class="work">
+        <div class="field">
+          <label data-name></label>
+          <textarea data-key="text" rows="2"></textarea>
+        </div>
+        <div class="numbers">
+          <div class="field">
+            <label>Quantité</label>
+            <input data-key="qty" inputmode="decimal" />
+          </div>
+          <div class="field">
+            <label>Unité</label>
+            <select data-key="unit">
+              <option value="h">Heure</option>
+              <option value="U">Unité</option>
+              <option value="F">Forfait</option>
+              <option value="m²">m²</option>
+              <option value="m³">m³</option>
+              <option value="ml">Mètre linéaire</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Prix H.T. (€)</label>
+            <input data-key="price" inputmode="decimal" />
+          </div>
+          <div class="field">
+            <label>T.V.A.</label>
+            <select data-key="vat">
+              <option value="20">20 %</option>
+              <option value="10">10 %</option>
+            </select>
+          </div>
+        </div>
+        <div class="foot">
+          <button type="button" class="link" data-remove>Supprimer la ligne</button>
+          <button type="button" class="link" data-priced></button>
+          <p>Total H.T. <strong data-total></strong></p>
+        </div>
+      </li>
+    </template>
+    <template id="group">
+      <div class="group" role="group">
+        <div class="field title">
+          <label></label>
+          <input data-title autocapitalize="characters" />
+        </div>
+        <ol></ol>
+        <div class="actions">
+          <button type="button" data-add>Ajouter une ligne</button>
+          <button type="button" class="link" data-remove-group>Supprimer la catégorie</button>
+        </div>
+      </div>
+    </template>
+
+    <dialog id="import" aria-labelledby="import-title">
+      <h2 id="import-title">Importer des clients</h2>
+      <p id="import-help">Copiez vos clients depuis Excel ou Google Sheets, puis collez-les ici. Colonnes : nom, adresse, code postal, ville.</p>
+      <div class="field">
+        <label for="import-text">Liste des clients</label>
+        <textarea id="import-text" rows="6" wrap="off" aria-describedby="import-help"></textarea>
+      </div>
+      <button type="button" id="import-pick">Choisir un fichier CSV</button>
+      <input type="file" id="import-file" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="Fichier CSV" hidden />
+      <div id="import-preview" aria-live="polite"></div>
+      <button type="button" class="primary" id="import-save" disabled>Importer</button>
+      <button type="button" class="quiet" id="import-close">Annuler</button>
+    </dialog>
+
+    <dialog id="viewer" aria-labelledby="viewer-title">
+      <div class="heading">
+        <h2 id="viewer-title">Aperçu</h2>
+        <button type="button" id="viewer-close">Fermer</button>
+      </div>
+      <div id="pages" data-regular={regular} data-bold={bold} tabindex="0" role="region" aria-label="Pages de la facture"></div>
+    </dialog>
+
+    <dialog id="done" aria-labelledby="done-title">
+      <h2 id="done-title"></h2>
+      <p id="done-text"></p>
+      <button type="button" class="primary" id="share">Envoyer la facture</button>
+      <a class="primary" id="download">Télécharger le PDF</a>
+      <button type="button" id="next">Faire une autre facture</button>
+      <button type="button" class="quiet" id="edit">Corriger cette facture</button>
+    </dialog>
+
+    <script>
+      import '../factures/app';
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  :root { --paper: #f8f6e8; --ink: #103e2b; --moss: #536b2a; --leaf: #e2edaf; --lime: #ddf978; --petal: #ff9564; --line: #103e2b66; --error: #a32710; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 var(--text); }
+  header, main { max-width: 760px; margin: auto; padding-inline: 20px; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; padding-top: calc(16px + env(safe-area-inset-top)); }
+  header img { width: 170px; height: auto; }
+  h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1.1; letter-spacing: -.03em; margin: 0; }
+  h1 { font-size: clamp(38px, 8vw, 54px); padding: 28px 0 20px; }
+  h2 { font-size: 28px; margin-bottom: 14px; }
+  p { margin: 0; }
+  section { padding: 24px 0; border-top: 1px solid var(--line); }
+  .note { background: var(--leaf); padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; }
+
+  .field { min-width: 0; margin-bottom: 14px; }
+  label { display: block; font-weight: 650; font-size: 15px; margin-bottom: 5px; }
+  input, select, textarea { width: 100%; min-height: 50px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: #fffef8; color: var(--ink); font: 17px/1.5 var(--text); appearance: none; }
+  textarea { display: block; resize: none; field-sizing: content; min-height: 76px; }
+  select { padding-right: 32px; background: #fffef8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23103e2b' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat right 12px center / 12px; }
+  ::placeholder { color: #5c7164; opacity: 1; }
+  :focus-visible { outline: 3px solid var(--petal); outline-offset: 2px; }
+  [aria-invalid=true] { border: 2px solid var(--error); }
+  .hint { font-size: 15px; margin-top: 5px; }
+  .error { color: var(--error); font-size: 15px; font-weight: 600; margin-top: 5px; }
+  .hint:empty, .error:empty { display: none; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .postal { grid-template-columns: 130px 1fr; }
+  .short { max-width: 240px; }
+  .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+
+  button, a.primary { display: inline-block; min-height: 48px; padding: 11px 22px; border: 1px solid var(--ink); border-radius: 40px; background: transparent; color: var(--ink); font: 650 17px/1.4 var(--text); text-align: center; text-decoration: none; cursor: pointer; }
+  button:hover { background: var(--leaf); }
+  .primary, a.primary { background: var(--ink); color: var(--paper); }
+  .primary:hover { background: var(--moss); }
+  button:disabled { opacity: .5; cursor: default; }
+  .quiet { border-color: transparent; padding-inline: 14px; }
+  .link { border: 0; border-radius: 4px; padding: 8px 0; min-height: 44px; font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
+  .link:hover { background: none; color: var(--moss); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+  .combo { position: relative; }
+  #clients { position: absolute; z-index: 2; inset: calc(100% + 4px) 0 auto; max-height: 290px; overflow: auto; margin: 0; padding: 6px; list-style: none; background: #fffef8; border: 1px solid var(--ink); border-radius: 10px; box-shadow: 0 10px 24px #103e2b33; }
+  #clients li { padding: 9px 11px; border-radius: 6px; cursor: pointer; }
+  #clients li:hover, #clients [aria-selected=true] { background: var(--leaf); }
+  #clients strong, #clients span { display: block; }
+  #clients span { font-size: 15px; }
+
+  .group { margin: 10px 0 20px; padding: 16px 16px 14px; border: 1px solid var(--line); border-radius: 14px; }
+  .group ol { list-style: none; margin: 0; padding: 0; }
+  .group li { padding: 14px 0 4px; border-top: 1px dashed var(--line); }
+  .group .actions { margin-top: 10px; align-items: center; gap: 8px 20px; }
+  .title input { font-weight: 700; text-transform: uppercase; }
+  .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 12px; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-top: -6px; }
+  .foot p { margin-left: auto; white-space: nowrap; }
+
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; margin: 0; font-variant-numeric: tabular-nums; }
+  dd { margin: 0; text-align: right; }
+
+  .bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-inline: -20px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--leaf); }
+  .bar output { display: block; font: 400 28px/1.1 var(--display); letter-spacing: -.02em; white-space: nowrap; }
+
+  .bar p { margin-right: auto; }
+  #preview { display: inline-flex; align-items: center; gap: 8px; padding-inline: 18px; }
+  #preview:hover { background: var(--paper); }
+
+  dialog { width: min(440px, calc(100vw - 32px)); border: 0; border-radius: 18px; padding: 28px 24px; background: var(--paper); color: var(--ink); }
+  dialog[open] { display: grid; gap: 10px; }
+  dialog h2 { margin: 0; }
+  dialog p { margin-bottom: 8px; }
+  #import { width: min(620px, calc(100vw - 32px)); }
+  #import .field { margin: 0; }
+  #import-text { height: 160px; field-sizing: fixed; overflow: auto; font-size: 16px; }
+  #import-preview ul { margin: 8px 0 0; padding-left: 20px; font-size: 15px; overflow-wrap: anywhere; }
+  #import-preview p { margin: 0; font-weight: 650; }
+  #viewer { width: min(860px, 100vw); max-width: none; height: 100dvh; max-height: none; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 12px 0; }
+  #viewer[open] { grid-template-rows: auto minmax(0, 1fr); }
+  #viewer .heading { align-items: center; padding-inline: 8px; }
+  #pages { overflow: auto; }
+  #pages svg { display: block; width: 100%; height: auto; margin-bottom: 14px; background: #fff; border: 1px solid var(--line); }
+  ::backdrop { background: #0a2519b3; }
+
+  @media (max-width: 560px) {
+    .bar { gap: 10px; }
+    .bar button span { display: none; }
+    .bar output { font-size: 25px; }
+    #preview { padding-inline: 13px; }
+    .foot p { order: -1; width: 100%; text-align: right; }
+    .pair:not(.postal) { grid-template-columns: 1fr; }
+    .numbers { grid-template-columns: 1fr 1fr; }
+  }
+</style>
