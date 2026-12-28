@@ -243,7 +243,7 @@ function changed() {
   ]));
   $('due').textContent = `${money(sum.due)} €`;
 
-  document.querySelector('h1')!.textContent = store.created ? `Facture ${store.created}` : 'Nouvelle facture';
+  document.querySelector('h1')!.textContent = store.created ? `Facture ${store.created}` : 'Quoi de neuf ma bavette ?';
   $('number-hint').textContent = store.last
     ? `Dernière facture : ${store.last.number}, le ${shortDate(store.last.date)}`
     : 'Entrez le numéro de cette facture, par exemple 20.075.645. Les suivants se rempliront tout seuls.';
