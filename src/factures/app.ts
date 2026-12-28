@@ -1,25 +1,16 @@
 import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, totals, type Client, type Invoice, type Line } from './invoice';
 import { mergeClients, plain, readClients, readText } from './clients';
-import { drawInvoice } from './pdf';
-import { drawPage } from './preview';
+import { showHome } from './home';
+import { drawPages, makeFile, showFile } from './output';
+import { CLIENTS_KEY, readStore, writeStore, type Store } from './store';
+import { KINDS, WORDS, type Kind } from './words';
 
-type Store = {
-  /** Number and date of the last invoice created. */
-  last?: { number: string; date: string };
-  /** Most recent first. */
-  clients: Client[];
-  /** VAT proposed on a new line. */
-  vat: 10 | 20;
-  /** Invoice being written, kept if the app is closed. */
-  draft?: Invoice;
-  /** Number under which the draft was already created. */
-  created?: string;
-  /** Last invoices created, most recent first, to get a PDF again. */
-  invoices: Invoice[];
-};
-
-const KEY = 'champot-factures';
 const KEPT = 50;
+const address = new URLSearchParams(location.search);
+/** The document in the address, such as ?doc=devis. Without one, the page shows the home screen. */
+const chosen = KINDS.find((name) => name === address.get('doc'));
+const kind: Kind = chosen ?? 'facture';
+const words = WORDS[kind];
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('form');
 const groups = $<HTMLDivElement>('groups');
@@ -27,33 +18,27 @@ const list = $<HTMLUListElement>('clients');
 const nameInput = $('name');
 const done = $<HTMLDialogElement>('done');
 
-const read = (): Store => {
-  const empty: Store = { clients: [], vat: 20, invoices: [] };
-  try {
-    // The first version kept a single invoice, under "previous".
-    const { previous, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    const all: Store = { ...empty, ...(previous && { invoices: [previous] }), ...saved };
-    const complete = (invoice: Invoice): Invoice => ({ ...invoice, client: { ...NO_CLIENT, ...invoice.client } });
-    return {
-      ...all,
-      clients: all.clients.map((client) => ({ ...NO_CLIENT, ...client })),
-      invoices: all.invoices.map(complete),
-      draft: all.draft && complete(all.draft),
-    };
-  } catch {
-    return empty;
-  }
-};
-let store = read();
+let store = readStore(kind);
 const save = (change: Partial<Store>) => {
   store = { ...store, ...change };
   try {
-    localStorage.setItem(KEY, JSON.stringify(store));
+    writeStore(kind, store, !!change.clients);
     $('storage').hidden = true;
   } catch {
     $('storage').hidden = false;
   }
 };
+
+// The texts that name the document, such as "Envoyer {the}".
+const say = (text: string) => text.replace(/\{(\w+)\}/g, (_, key: keyof typeof words) => words[key]);
+document.querySelectorAll<HTMLElement>('[data-say]').forEach((part) => (part.textContent = say(part.dataset.say!)));
+document.querySelectorAll<HTMLElement>('[data-label]').forEach((part) => part.setAttribute('aria-label', say(part.dataset.label!)));
+document.querySelectorAll<HTMLElement>('[data-for]').forEach((part) => (part.hidden = part.dataset.for !== kind));
+
+// Another tab may have changed the clients while this one stayed open.
+const syncClients = () => (store.clients = readStore(kind).clients);
+addEventListener('storage', (e) => e.key === CLIENTS_KEY && syncClients());
+addEventListener('pageshow', (e) => e.persisted && syncClients());
 
 const today = () => {
   const d = new Date();
@@ -70,7 +55,7 @@ const isPriced = (li: Element) => !li.querySelector<HTMLElement>('[data-price]')
 const title = (text = ''): Line => ({ kind: 'title', text, unit: '', qty: '', price: '', vat: 20 });
 const work = (): Line => {
   const last = workItems().map(readWork).findLast((l) => l.priced);
-  return { kind: 'work', text: '', priced: true, unit: last?.unit ?? 'U', qty: '', price: '', vat: last?.vat ?? store.vat };
+  return { kind: 'work', text: '', priced: !yearlyOn.checked, unit: last?.unit ?? 'U', qty: '', price: '', vat: last?.vat ?? store.vat };
 };
 
 const readWork = (li: Element): Line => ({
@@ -89,7 +74,7 @@ const readLines = () => [...groups.children].flatMap((group) => [
 
 function setPriced(li: Element, priced: boolean) {
   li.querySelectorAll<HTMLElement>('[data-price], .foot p').forEach((part) => (part.hidden = !priced));
-  li.querySelector('[data-priced]')!.textContent = priced ? 'Ligne sans prix' : 'Ajouter un prix';
+  li.querySelector('[data-priced] b')!.textContent = priced ? 'Ligne sans prix' : 'Ajouter un prix';
 }
 
 const copy = (template: string) => $<HTMLTemplateElement>(template).content.firstElementChild!.cloneNode(true) as HTMLElement;
@@ -127,6 +112,32 @@ function showPayment(line?: Line) {
   Object.entries({ unit, qty, price, vat }).forEach(([key, value]) => (field(payment, key).value = String(value)));
 }
 paymentOn.addEventListener('change', () => ($('payment-fields').hidden = !paymentOn.checked));
+
+// A yearly quote has one price for the whole year, so its lines usually have none.
+const yearlyOn = $('yearly');
+const flat = $('flat');
+const readFlat = (): Line => ({
+  kind: 'work', flat: true, text: 'Forfait annuel', priced: true, unit: 'Fft', qty: '1',
+  price: $('flat-price').value.trim(), vat: Number($('flat-vat').value) as Line['vat'],
+});
+function showFlat(line?: Line) {
+  (line ? yearlyOn : $('once')).checked = true;
+  flat.hidden = !line;
+  $('advance-field').hidden = !!line;
+  $('flat-price').value = line?.price ?? '';
+  $('flat-vat').value = String(line?.vat ?? store.vat);
+}
+form.querySelectorAll('[name=plan]').forEach((input) => input.addEventListener('change', () => {
+  const yearly = yearlyOn.checked;
+  flat.hidden = !yearly;
+  $('advance-field').hidden = yearly;
+  workItems().forEach((li) => {
+    const { text, price } = readWork(li);
+    if (!price.trim() && (yearly || !text.trim())) setPriced(li, !yearly);
+  });
+  // The form saved the draft just before this, with the previous fields.
+  changed();
+}));
 
 function addLine(group: Element, line: Line) {
   const li = copy('work');
@@ -188,8 +199,9 @@ const readForm = (): Invoice => {
     client: Object.fromEntries(Object.keys(NO_CLIENT).map((key) => [key, value(key)])) as Client,
     subject: value('subject'),
     place: value('place'),
-    lines: [...(paymentOn.checked ? [readPayment()] : []), ...readLines()],
+    lines: [...(paymentOn.checked ? [readPayment()] : []), ...readLines(), ...(kind === 'devis' && yearlyOn.checked ? [readFlat()] : [])],
     deposit: value('deposit'),
+    advance: yearlyOn.checked ? '' : value('advance'),
   };
 };
 
@@ -197,18 +209,21 @@ const blank = (): Invoice => ({
   number: store.last ? nextNumber(store.last.number) : '',
   date: today(),
   client: NO_CLIENT,
-  subject: 'Maintenance des espaces verts.',
+  subject: kind === 'facture' ? 'Maintenance des espaces verts.' : '',
   place: 'Même adresse.',
-  lines: [title(), { ...work(), unit: 'U' }],
+  lines: [title(), { ...work(), priced: true, unit: 'U' }],
   deposit: '',
+  advance: '',
 });
 
 function show(invoice: Invoice) {
-  const { client, lines: rows, ...rest } = invoice;
-  Object.entries({ ...rest, ...client }).forEach(([id, value]) => ($(id).value = value));
+  const { client, lines, number, date, subject, place, deposit, advance = '' } = invoice;
+  const rows = lines.filter((line) => !line.flat);
+  Object.entries({ number, date, subject, place, deposit, advance, ...client }).forEach(([id, value]) => ($(id).value = value));
   groups.replaceChildren();
   const paid = periods.some((input) => input.value === rows[0]?.text) ? rows[0] : undefined;
   showPayment(paid);
+  showFlat(lines.find((line) => line.flat));
   let group: Element | undefined;
   for (const line of rows) {
     if (line === paid) continue;
@@ -231,6 +246,7 @@ function changed() {
   });
   workItems().forEach((li) => (li.querySelector('[data-total]')!.textContent = `${money(lineTotal(readWork(li)) ?? 0)} €`));
   if (paymentOn.checked) payment.querySelector('[data-total]')!.textContent = `${money(lineTotal(readPayment()) ?? 0)} €`;
+  $('flat-month').textContent = `${money(Math.round(totals(invoice).total / 12))} €`;
   const sum = totals(invoice);
   const rows: [string, number][] = [
     ['Total H.T.', sum.base],
@@ -243,15 +259,16 @@ function changed() {
   ]));
   $('due').textContent = `${money(sum.due)} €`;
 
-  document.querySelector('h1')!.textContent = store.created ? `Facture ${store.created}` : 'Nouvelle facture';
+  $('title').textContent = store.created ? `${words.name} ${store.created}` : words.fresh;
   $('number-hint').textContent = store.last
-    ? `Dernière facture : ${store.last.number}, le ${shortDate(store.last.date)}`
-    : 'Entrez le numéro de cette facture, par exemple 20.075.645. Les suivants se rempliront tout seuls.';
-  $('open-history').hidden = !store.invoices.length;
+    ? `${words.last} : ${store.last.number}, le ${shortDate(store.last.date)}`
+    : `Entrez le numéro de ${words.this}, par exemple ${words.example}. Les suivants se rempliront tout seuls.`;
   $('forget').hidden = !store.clients.some((c) => plain(c.name) === plain(invoice.client.name));
 }
 
 const start = () => {
+  // A new document is no longer the one being corrected.
+  window.history.replaceState(null, '', `?doc=${kind}`);
   save({ created: undefined });
   show(blank());
   scrollTo(0, 0);
@@ -389,7 +406,7 @@ function check(invoice: Invoice) {
   const test = (id: string, message: string) => {
     if (setError(id, message)) first ??= $(id === 'lines' ? 'lines-error' : id);
   };
-  test('number', /\d/.test(invoice.number) ? '' : 'Entrez le numéro de la facture.');
+  test('number', /\d/.test(invoice.number) ? '' : `Entrez le numéro ${words.of}.`);
   test('date', invoice.date ? '' : 'Choisissez une date.');
   test('name', invoice.client.name ? '' : 'Entrez le nom du client.');
 
@@ -407,6 +424,8 @@ function check(invoice: Invoice) {
   const missing = mark(payment, { qty: paymentOn.checked && parse(pay.qty) === null, price: paymentOn.checked && parse(pay.price) === null });
   if (setError('payment', missing ? 'Remplissez la quantité et le prix du versement, ou décochez-le.' : '')) first ??= missing;
 
+  test('flat-price', kind === 'devis' && yearlyOn.checked && parse($('flat-price').value) === null ? 'Entrez le total H.T. du forfait, par exemple 1600,00.' : '');
+
   let bad: HTMLElement | undefined;
   workItems().forEach((li) => {
     const line = readWork(li);
@@ -416,8 +435,9 @@ function check(invoice: Invoice) {
     bad ??= found;
   });
   setError('lines', bad ? bad.dataset.key === 'text' ? 'Écrivez le texte de la ligne entourée en rouge, ou supprimez-la.' : 'Vérifiez la quantité ou le prix entouré en rouge.'
-    : invoice.lines.some((l) => lineTotal(l) !== null) ? '' : 'Ajoutez un prix sur au moins une ligne.');
+    : invoice.lines.some((l) => l.flat || lineTotal(l) !== null) ? '' : 'Ajoutez un prix sur au moins une ligne.');
   if ($('lines-error').textContent) first ??= bad ?? $('lines-error');
+  test('advance', invoice.advance && parse(invoice.advance) === null ? 'Entrez un montant, par exemple 150,00.' : '');
   test('deposit', invoice.deposit && parse(invoice.deposit) === null ? 'Entrez un montant, par exemple 150,00.' : '');
   first?.focus();
   return !first;
@@ -425,30 +445,10 @@ function check(invoice: Invoice) {
 
 // --- PDF
 
-let file: File | undefined;
-
-const logo = $<HTMLImageElement>('logo').src;
-const load = async (url: string) => {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} ${response.status}`);
-  return response.arrayBuffer();
-};
-const fonts = $('pages').dataset as { regular: string; bold: string };
-
-async function draw(invoice: Invoice) {
-  const [image, regular, bold] = await Promise.all([logo, fonts.regular, fonts.bold].map(load));
-  return drawInvoice(invoice, { logo: image, regular, bold });
-}
-
-// The preview uses the same font files as the PDF.
-[['400', fonts.regular], ['700', fonts.bold]].forEach(([weight, url]) =>
-  document.fonts.add(new FontFace('Facture', `url(${url})`, { weight })));
-
 // The preview also works on an unfinished invoice.
 $('preview').addEventListener('click', async () => {
   try {
-    const { pages } = await draw(readForm());
-    $('pages').replaceChildren(...pages.map((shapes, i) => drawPage(shapes, logo, `Page ${i + 1} sur ${pages.length}`)));
+    $('pages').replaceChildren(...await drawPages(kind, readForm()));
     $<HTMLDialogElement>('viewer').showModal();
     $('pages').scrollTop = 0;
   } catch (error) {
@@ -463,12 +463,20 @@ async function create() {
   if (!check(invoice)) return;
   const { last } = store;
   if (last && invoice.number !== store.created && digitsOf(invoice.number) <= digitsOf(last.number)
-    && !confirm(`Le numéro ${invoice.number} ne suit pas la dernière facture (${last.number}). Il a peut-être déjà servi. Créer la facture quand même ?`)) {
+    && !confirm(`Le numéro ${invoice.number} ne suit pas ${words.theLast} (${last.number}). Il a peut-être déjà servi. Créer ${words.the} quand même ?`)) {
     $('number').focus();
     return;
   }
 
-  await makeFile(invoice);
+  // Creating it again without any change keeps the signature. With a change, the client must sign again.
+  const before = invoice.number === store.created ? store.invoices.find((i) => i.number === invoice.number) : undefined;
+  if (before?.signature) {
+    const { signature, ...unsigned } = before;
+    if (JSON.stringify(unsigned) === JSON.stringify(invoice)) invoice.signature = signature;
+    else if (!confirm('Ce devis est déjà signé. Vos changements effacent la signature : le client devra signer à nouveau. Continuer ?')) return;
+  }
+
+  await makeFile(kind, invoice);
 
   const priced = invoice.lines.findLast((l) => lineTotal(l) !== null)!;
   const corrected = invoice.number === store.created ? store.invoices.findIndex((i) => i.number === invoice.number) : -1;
@@ -483,28 +491,7 @@ async function create() {
   changed();
   // Asks the browser not to clear the saved data when space runs low.
   navigator.storage?.persist?.();
-  showFile(invoice);
-}
-
-async function makeFile(invoice: Invoice) {
-  const { pdf } = await draw(invoice);
-  const bytes = await pdf.save();
-  const fileName = `Facture ${invoice.number} ${invoice.client.name}`.replace(/[\\/:*?"<>|]+/g, '-');
-  file = new File([bytes as BlobPart], `${fileName}.pdf`, { type: 'application/pdf' });
-}
-
-function showFile(invoice: Invoice, old = false) {
-  const link = $<HTMLAnchorElement>('download');
-  if (link.href) URL.revokeObjectURL(link.href);
-  link.href = URL.createObjectURL(file!);
-  link.download = file!.name;
-  const canShare = !!navigator.canShare?.({ files: [file!] });
-  $('share').hidden = !canShare;
-  $('next').hidden = $('edit').hidden = old;
-  $('done-close').hidden = !old;
-  $('done-title').textContent = `Facture ${invoice.number} prête`;
-  $('done-text').textContent = `${invoice.client.name}, ${money(totals(invoice).due)} € à payer.`;
-  done.showModal();
+  showFile(kind, invoice, (signed) => save({ invoices: store.invoices.map((i) => (i.number === signed.number ? signed : i)) }));
 }
 
 form.addEventListener('submit', async (e) => {
@@ -515,63 +502,17 @@ form.addEventListener('submit', async (e) => {
     await create();
   } catch (error) {
     console.error(error);
-    alert('La facture n’a pas pu être créée. Vos informations sont conservées : fermez puis rouvrez la page, et réessayez.');
+    alert(`${words.The} ${words.failed}. Vos informations sont conservées : fermez puis rouvrez la page, et réessayez.`);
   } finally {
     button.disabled = false;
   }
 });
 
-$('share').addEventListener('click', () => {
-  navigator.share({ files: [file!], title: file!.name }).catch((error) => {
-    if (error.name !== 'AbortError') $('done-text').textContent = 'L’envoi n’a pas fonctionné. Téléchargez le PDF à la place.';
-  });
-});
 $('next').addEventListener('click', () => {
   done.close();
   start();
 });
 $('edit').addEventListener('click', () => done.close());
-$('done-close').addEventListener('click', () => done.close());
-
-// --- Last invoices
-
-const history = $<HTMLDialogElement>('history');
-
-function reopen(invoice: Invoice) {
-  const now = JSON.stringify(readForm());
-  const kept = [blank(), ...store.invoices].some((i) => JSON.stringify(i) === now);
-  if (!kept && !confirm(`La facture en cours n’est pas créée et sera effacée. Ouvrir la facture ${invoice.number} ?`)) return;
-  history.close();
-  save({ created: invoice.number });
-  show(invoice);
-  scrollTo(0, 0);
-}
-
-async function getAgain(invoice: Invoice) {
-  try {
-    await makeFile(invoice);
-    showFile(invoice, true);
-  } catch (error) {
-    console.error(error);
-    alert('Le PDF n’a pas pu être créé. La facture est conservée : fermez puis rouvrez la page, et réessayez.');
-  }
-}
-
-$('open-history').addEventListener('click', () => {
-  $('history-list').replaceChildren(...store.invoices.map((invoice) => {
-    const li = copy('old-invoice');
-    li.querySelector('strong')!.textContent = `${invoice.number}, ${invoice.client.name}`;
-    li.querySelector('span')!.textContent = `${shortDate(invoice.date)}, ${money(totals(invoice).due)} €`;
-    const [pdf, edit] = li.querySelectorAll('button');
-    pdf.setAttribute('aria-label', `PDF de la facture ${invoice.number}`);
-    edit.setAttribute('aria-label', `Corriger la facture ${invoice.number}`);
-    pdf.addEventListener('click', () => getAgain(invoice));
-    edit.addEventListener('click', () => reopen(invoice));
-    return li;
-  }));
-  history.showModal();
-});
-$('history-close').addEventListener('click', () => history.close());
 
 // --- Page
 
@@ -594,7 +535,7 @@ $('add-group').addEventListener('click', () => {
   group.querySelector<HTMLElement>('[data-title]')!.focus();
 });
 $('reset').addEventListener('click', () => {
-  if (store.created || confirm('Effacer cette facture et recommencer ? Les clients enregistrés sont conservés.')) start();
+  if (store.created || confirm(`Effacer ${words.this} et recommencer ? Les clients enregistrés sont conservés.`)) start();
 });
 
 const network = () => ($('offline').hidden = navigator.onLine);
@@ -602,7 +543,13 @@ addEventListener('online', network);
 addEventListener('offline', network);
 network();
 
-if (store.draft && !store.created) show({ ...store.draft, number: store.draft.number || blank().number });
+// Reloading, for an update for example, keeps what is on screen, even a document being corrected.
+const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+const keep = address.has('corriger') || visit?.type === 'reload';
+if (!chosen) {
+  showHome();
+  // Coming back with the browser's button can show an old list.
+  addEventListener('pageshow', (e) => e.persisted && showHome());
+} else if (store.draft && (!store.created || keep)) show({ ...store.draft, number: store.draft.number || blank().number });
 else start();
 
-if (import.meta.env.PROD) navigator.serviceWorker?.register('/factures-sw.js', { scope: '/factures' });

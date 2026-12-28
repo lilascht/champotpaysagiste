@@ -1,8 +1,10 @@
-/** A title is a category: the work lines that follow belong to it. A work line before the first title is the payment ("Versement du mois"). Without a price, a work line keeps its quantity, which is optional. */
-export type Line = { kind: 'title' | 'work'; text: string; priced?: boolean; unit: string; qty: string; price: string; vat: 10 | 20 };
+/** A title is a category: the work lines that follow belong to it. A work line before the first title is the payment ("Versement du mois"). Without a price, a work line keeps its quantity, which is optional. The yearly price of a quote is a "flat" line, always the last one. */
+export type Line = { kind: 'title' | 'work'; text: string; priced?: boolean; flat?: boolean; unit: string; qty: string; price: string; vat: 10 | 20 };
 /** Also gives the fields missing from clients saved by an earlier version. */
 export const NO_CLIENT = { name: '', extraName: '', address: '', poBox: '', postalCode: '', city: '' };
 export type Client = typeof NO_CLIENT;
+/** An SVG path, its size and the day it was drawn. */
+export type Signature = { path: string; width: number; height: number; date: string };
 export type Invoice = {
   number: string;
   date: string;
@@ -11,6 +13,10 @@ export type Invoice = {
   place: string;
   lines: Line[];
   deposit: string;
+  /** Asked when a quote is accepted. It does not change the total. */
+  advance?: string;
+  /** Only on a quote signed by the client. */
+  signature?: Signature;
 };
 
 /** Reads a French number such as "1 128,50" and returns hundredths, or null when it is empty or invalid. */

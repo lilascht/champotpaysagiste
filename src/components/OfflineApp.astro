@@ -1,0 +1,38 @@
+---
+// Put this at the top of <main> on every page that works offline, and add the page to PAGES below.
+// It saves the pages for offline use and offers each new version as soon as it is downloaded.
+---
+
+<div id="update" role="status" hidden>
+  <p>Une nouvelle version est prête.</p>
+  <button type="button">Mettre à jour</button>
+</div>
+
+<script>
+  const PAGES = ['/factures'];
+
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    const workers = navigator.serviceWorker;
+    const update = document.getElementById('update')!;
+    update.querySelector('button')!.addEventListener('click', () => location.reload());
+    workers.addEventListener('message', (e) => {
+      if (e.data === 'updated') update.hidden = false;
+    });
+
+    // Opening one page prepares them all.
+    PAGES.forEach((scope) => workers.register('/factures-sw.js', { scope }));
+
+    // An installed app can stay open for days: look again when it comes back on screen or online.
+    const check = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) workers.controller?.postMessage('check');
+    };
+    document.addEventListener('visibilitychange', check);
+    addEventListener('online', check);
+  }
+</script>
+
+<style>
+  #update { position: sticky; top: env(safe-area-inset-top); z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 16px; padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--lime); box-shadow: 0 6px 18px #103e2b33; }
+  #update p { margin: 0; font-weight: 650; }
+  #update button { flex: none; }
+</style>

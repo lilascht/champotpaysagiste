@@ -1,13 +1,20 @@
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import { LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import { business } from '../data/business';
-import { lineTotal, money, numbered, parse, totals, type Invoice } from './invoice';
+import { WORDS, type Kind } from './words';
+import { lineTotal, money, numbered, parse, totals, type Invoice, type Line } from './invoice';
 
 const HEIGHT = 842;
 const LEFT = 45;
 const RIGHT = 550;
-const TABLE_BOTTOM = 672;
 const COLUMNS = [LEFT, 324, 350, 397, 454, 513, RIGHT];
+
+/** The same on every quote, so they are not shown in the form. */
+const CLAUSES = [
+  'Toutes prestations non définies ci-dessus et demandées par le gestionnaire feront l’objet d’une facturation séparée.',
+  'Toutes modifications des désignations ci-dessus annulent le présent devis.',
+  'En cas de modification du taux de TVA par l’administration fiscale, le taux de TVA appliqué sera celui en vigueur à la date de la facturation ou de toute autre date spécifiée par ladite administration.',
+];
 
 const ink = rgb(0.06, 0.13, 0.09);
 const green = rgb(0.06, 0.42, 0.16);
@@ -20,6 +27,7 @@ export type Shape =
   | { type: 'text'; text: string; x: number; y: number; width: number; size: number; bold: boolean; color: string }
   | { type: 'rect'; x: number; y: number; width: number; height: number; fill: string }
   | { type: 'line'; x1: number; y1: number; x2: number; y2: number; stroke: number }
+  | { type: 'path'; d: string; x: number; y: number; scale: number; stroke: number }
   | { type: 'image'; x: number; y: number; width: number; height: number };
 
 const css = ({ red, green, blue }: RGB) => `rgb(${[red, green, blue].map((n) => Math.round(n * 255)).join(' ')})`;
@@ -30,9 +38,14 @@ const longDate = (iso: string) => {
   return d === 1 ? text.replace(/^1 /, '1er ') : text;
 };
 
-export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regular' | 'bold', ArrayBuffer>) {
+export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regular' | 'bold', ArrayBuffer>, kind: Kind = 'facture') {
+  const credit = kind === 'avoir';
+  const quote = kind === 'devis';
+  const { name: documentName } = WORDS[kind];
+  // A quote leaves room for the client's signature under the table.
+  const tableBottom = quote ? 594 : 672;
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`Facture ${invoice.number}`);
+  pdf.setTitle(`${documentName} ${invoice.number}`);
   pdf.setAuthor('SARL Champot Paysagiste');
   // Comic Relief is the free font with the proportions of Comic Sans MS, used on the client's invoices.
   pdf.registerFontkit(fontkit);
@@ -121,7 +134,7 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
     write(page, `Tél. : ${business.phone.label}   Mobile : ${business.mobile.label}`, center, 102, { font: bold, size: 8.5, color: brown, align: 'center' });
     write(page, 'www.champotpaysagiste.fr', center, 115, { size: 9, color: grey, align: 'center' });
 
-    write(page, `FACTURE N° ${invoice.number}`, LEFT, 165, { font: bold, size: 12, color: green });
+    write(page, `${documentName.toUpperCase()} N° ${invoice.number}`, LEFT, 165, { font: bold, size: 12, color: green });
     if (invoice.date) write(page, `Le ${longDate(invoice.date)}`, LEFT, 184, { size: 10 });
     client.forEach(([line, font], i) => write(page, line, 365, 165 + i * 14, { font, size: 10 }));
 
@@ -131,29 +144,60 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
       lines.forEach((line, i) => write(page, line, 140, y + i * 13));
     });
 
-    box(page, LEFT, tableTop, RIGHT, TABLE_BOTTOM);
+    box(page, LEFT, tableTop, RIGHT, tableBottom);
     box(page, LEFT, tableTop, RIGHT, tableTop + 18, yellow);
-    COLUMNS.slice(1, -1).forEach((x) => vertical(page, x, tableTop, TABLE_BOTTOM));
-    ['Désignation', 'U', 'Qté', 'Prix H.T.', 'Total H.T.', 'T.V.A.'].forEach((label, i) =>
+    ['Désignation', 'U', 'Qté', credit ? 'Prix U.' : 'Prix H.T.', 'Total H.T.', 'T.V.A.'].forEach((label, i) =>
       write(page, label, (COLUMNS[i] + COLUMNS[i + 1]) / 2, tableTop + 12.5, { font: bold, size: 9.5, align: 'center' }));
     return page;
   };
 
   let page = newPage();
   let top = tableTop + 36;
-  for (const line of numbered(invoice.lines)) {
+  // The clauses use the whole width of the table, so the columns stop there.
+  const clauses = new Map<PDFPage, [number, number]>();
+  const writeClauses = (number: number) => {
+    const lines = CLAUSES.flatMap((text) => wrap(text, regular, 8.5, RIGHT - LEFT - 12));
+    const height = 30 + lines.length * 11;
+    if (top - 10 + height > tableBottom) {
+      page = newPage();
+      top = tableTop + 28;
+    }
+    const start = top - 10;
+    clauses.set(page, [start, start + height]);
+    horizontal(page, LEFT, RIGHT, start);
+    horizontal(page, LEFT, RIGHT, start + height);
+    const width = write(page, `${number}) CLAUSES PARTICULIÈRES`, LEFT + 6, start + 14, { font: bold });
+    rule(page, LEFT + 6, start + 16, LEFT + 6 + width, start + 16, 0.7);
+    lines.forEach((line, i) => write(page, line, LEFT + 6, start + 28 + i * 11, { size: 8.5 }));
+    top = start + height + 15;
+  };
+  const writeFlat = (line: Line) => {
+    if (top > tableBottom - 6) {
+      page = newPage();
+      top = tableTop + 36;
+    }
+    write(page, `${line.text} :`, COLUMNS[1] - 8, top, { font: bold, align: 'right' });
+    write(page, line.unit, (COLUMNS[1] + COLUMNS[2]) / 2, top, { align: 'center' });
+    const total = lineTotal(line);
+    if (total === null) return;
+    write(page, money(total), COLUMNS[5] - 5, top, { align: 'right' });
+    write(page, line.vat === 10 ? '1' : '2', (COLUMNS[5] + COLUMNS[6]) / 2, top, { align: 'center', color: green });
+  };
+
+  const rows = numbered(invoice.lines.filter((line) => !line.flat));
+  for (const line of rows) {
     const qty = line.kind === 'work' ? parse(line.qty) : null;
     if (!line.text && qty === null) continue;
     const title = line.kind === 'title';
     const text = wrap(line.text, title ? bold : regular, 9.5, COLUMNS[1] - LEFT - 12);
     if (title && top > tableTop + 36) top += 8;
     // A title stays with the line below it.
-    if (top + (title ? 30 : 0) > TABLE_BOTTOM - 8) {
+    if (top + (title ? 30 : 0) > tableBottom - 8) {
       page = newPage();
       top = tableTop + 36;
     }
     text.forEach((row, i) => {
-      if (top > TABLE_BOTTOM - 8) {
+      if (top > tableBottom - 8) {
         page = newPage();
         top = tableTop + 36;
       }
@@ -174,12 +218,62 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
     top += 4;
   }
 
+  const yearly = invoice.lines.find((line) => line.flat);
+  if (quote) writeClauses(rows.filter((line) => line.kind === 'title' && line.text).length + 1);
+  if (yearly) writeFlat(yearly);
+  pdf.getPages().forEach((p) => {
+    const [start, end] = clauses.get(p) ?? [tableBottom, tableBottom];
+    COLUMNS.slice(1, -1).forEach((x) => {
+      vertical(p, x, tableTop, start);
+      if (end < tableBottom) vertical(p, x, end, tableBottom);
+    });
+  });
+
   const sum = totals(invoice);
-  const conditions = [
-    'Conditions de règlement : factures payables à réception, net sans escompte, tout retard entraînera une pénalité de retard de 2 % par mois + frais de dossier.',
+  if (quote) {
+    const { signature } = invoice;
+    const advance = parse(invoice.advance ?? '');
+    write(page, 'PROPOSITION :', LEFT, 612, { font: bold, size: 9 });
+    let y = 624;
+    [
+      'Présente offre valable un mois.',
+      yearly
+        ? `Paiement mensuel sur présentation de facture, net sans escompte en euro : ${money(Math.round(sum.total / 12))} € T.T.C.`
+        : advance
+          ? `Acompte à la commande : ${money(advance)} €. Solde à réception de facture, net sans escompte.`
+          : 'Paiement à réception de facture, net sans escompte.',
+      'Tout retard entraînera une pénalité de retard de 2 % par mois et des frais de dossier.',
+      'Acceptant le règlement des sommes dues par chèques libellés à son nom en sa qualité de membre d’un centre de gestion agréé.',
+      ...(signature ? [] : ['Renvoi du deuxième volet daté et signé.']),
+    ].forEach((text) => {
+      wrap(text, regular, 7, 268).forEach((line) => {
+        write(page, line, LEFT, y, { size: 7, color: green });
+        y += 9;
+      });
+      y += 1;
+    });
+
+    box(page, 327, 602, RIGHT, 696);
+    write(page, 'Bon pour accord, date et signature du client :', 333, 614, { font: bold, size: 8.5 });
+    if (signature) {
+      write(page, `Le ${longDate(signature.date)}`, 333, 626, { size: 8.5 });
+      const area = { width: 205, height: 58 };
+      const scale = Math.min(area.width / (signature.width || 1), area.height / (signature.height || 1), 0.45);
+      const x = 336 + (area.width - signature.width * scale) / 2;
+      const signTop = 633 + (area.height - signature.height * scale) / 2;
+      const stroke = 1.2;
+      page.drawSvgPath(signature.path, { x, y: HEIGHT - signTop, scale, borderColor: ink, borderWidth: stroke / scale, borderLineCap: LineCapStyle.Round });
+      shapes.get(page)!.push({ type: 'path', d: signature.path, x, y: signTop, scale, stroke });
+    }
+  }
+  const conditions = quote ? [] : [
+    ...(credit ? [
+      'Conditions de règlement : factures payables à réception, net sans escompte. Tout retard entraînera une pénalité de retard de 2 % par mois.',
+      'Une indemnité forfaitaire pour frais de recouvrement de 40 € est applicable et sera due en plus de la majoration de retard (décret n° 2012-1115).',
+    ] : ['Conditions de règlement : factures payables à réception, net sans escompte, tout retard entraînera une pénalité de retard de 2 % par mois + frais de dossier.']),
     'Acceptant le règlement des sommes dues par chèques libellés à son nom en sa qualité de membre d’un centre de gestion agréé.',
   ];
-  conditions.forEach((text, i) => write(page, text, LEFT, 684 + i * 11, { size: Math.min(6.8, (6.8 * (RIGHT - LEFT)) / regular.widthOfTextAtSize(clean(text), 6.8)), color: green }));
+  conditions.forEach((text, i) => write(page, text, LEFT, credit ? 681 + i * 9 : 684 + i * 11, { size: Math.min(6.8, (6.8 * (RIGHT - LEFT)) / regular.widthOfTextAtSize(clean(text), 6.8)), color: green }));
 
   const T = 704;
   const cols = [LEFT, 95, 169, 248, 327];
@@ -196,8 +290,12 @@ export async function drawInvoice(invoice: Invoice, files: Record<'logo' | 'regu
   sum.rates.forEach((r, i) => row(`${i + 1}/ ${r.rate} %`, [r.base, r.vat, r.total], T + 31 + i * 16, regular));
   row('Totaux', [sum.base, sum.vat, sum.total], T + 66.5, bold);
 
-  ([['Total T.T.C.', sum.total, regular, 9.5], ['Acompte', sum.deposit, regular, 9.5], ['Net à payer', sum.due, bold, 12]] as const).forEach(([label, value, font, size], i) => {
-    const y = T + 17 + i * 18 + (i === 2 ? 9 : 0);
+  ([
+    ...(quote ? [] : [['Total T.T.C.', sum.total, regular, 9.5, 17]] as const),
+    ...(credit || quote ? [] : [['Acompte', sum.deposit, regular, 9.5, 35]] as const),
+    [credit ? 'AVOIR - €' : quote ? 'Total T.T.C.' : 'Net à payer', sum.due, bold, 12, quote ? 40 : 62],
+  ] as const).forEach(([label, value, font, size, offset]) => {
+    const y = T + offset;
     write(page, `${label} :`, 340, y, { font, size });
     write(page, `${money(value)} €`, RIGHT - 10, y, { font, size, align: 'right' });
   });
