@@ -156,6 +156,32 @@ export function askToPressAgain() {
   problem('Le PDF n’est pas parti', 'L’iPad a bloqué le partage. Appuyez encore une fois sur «\u00a0Enregistrer le PDF\u00a0» ou «\u00a0Envoyer par mail\u00a0».');
 }
 
+// The iPad opens the share window where it last saw the trackpad pointer, counted from the top of the page, even for a finger.
+// Once the page has scrolled, that place can be above the screen. So for a finger, the page behind is scrolled to bring it back.
+// The place kept when the pointer goes away is not documented: if the window was closed without saving, the next press tries the other one.
+const POINTER = 'champot-pointer';
+const PLACE = 'champot-share-place';
+const PLACE_WORKS = 'champot-share-place-works';
+let pointer: { scroll: number; y: number } | null = JSON.parse(sessionStorage.getItem(POINTER) ?? 'null');
+let byFinger = false;
+for (const type of ['pointermove', 'pointerdown'] as const) {
+  addEventListener(type, (e) => {
+    if (type === 'pointerdown') byFinger = e.pointerType !== 'mouse';
+    if (e.pointerType === 'mouse') pointer = { scroll: scrollY, y: e.clientY };
+  }, { capture: true, passive: true });
+}
+addEventListener('keydown', () => (byFinger = false), true);
+addEventListener('pagehide', () => pointer && sessionStorage.setItem(POINTER, JSON.stringify(pointer)));
+
+const hiddenWindow = () => isApple && byFinger && !!pointer;
+
+async function bringWindowBack() {
+  const top = localStorage.getItem(PLACE) === 'top';
+  scrollTo({ top: top ? 0 : Math.max(0, pointer!.scroll - (innerHeight - pointer!.y) / 2), behavior: 'instant' });
+  // Lets the iPad move the page before it places the window.
+  await new Promise((resolve) => setTimeout(resolve, 120));
+}
+
 const canShare = (content: ShareData) => !shareFailed && !!navigator.canShare?.(content);
 
 /** "after" runs once the window is closed, unless it was cancelled. */
@@ -167,19 +193,28 @@ async function share(content: ShareData, after?: () => void) {
   }
   sharingSince = Date.now();
   problem();
+  const place = scrollY;
+  const hidden = hiddenWindow();
   try {
+    if (hidden) await bringWindowBack();
     await navigator.share(content);
     reopened = false;
+    if (hidden) localStorage.setItem(PLACE_WORKS, '1');
     after?.();
   } catch (error) {
     const { name } = error as Error;
-    if (name === 'AbortError') return;
+    if (name === 'AbortError') {
+      if (!hidden || localStorage.getItem(PLACE_WORKS)) return;
+      localStorage.setItem(PLACE, localStorage.getItem(PLACE) === 'top' ? 'pointer' : 'top');
+      return problem('Vous n’avez pas vu la fenêtre de l’iPad ?', 'Appuyez encore une fois : elle s’ouvrira à un autre endroit. Sinon, cliquez sur le bouton avec le trackpad.');
+    }
     console.error(error);
     if (!reopened) return reopen();
     shareFailed = true;
     problem('Le partage ne marche pas', `Appuyez encore une fois : le PDF sera téléchargé sur l’appareil, dans le dossier Téléchargements. Code de l’erreur : ${name}.`);
   } finally {
     sharingSince = 0;
+    if (hidden) scrollTo({ top: place, behavior: 'instant' });
   }
 }
 
