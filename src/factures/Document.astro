@@ -478,12 +478,14 @@ const cards = [
     dialog > button, dialog > a.primary { padding-inline: 12px; }
     #sign-save .icon { display: none; }
   }
-  /* On its side: the quote on the left, the signature on the right. */
-  @media (orientation: landscape) and (min-width: 560px) {
+  /* An iPad on its side: more room to read the quote, the box stays wide. */
+  @media (orientation: landscape) and (min-height: 501px) {
+    #sign-dialog[open] { grid-template-rows: auto minmax(0, 1fr) clamp(200px, 29dvh, 320px) auto; }
+  }
+  /* A phone on its side is too low for both: the quote on the left, the signature on the right. */
+  @media (max-height: 500px) and (min-width: 560px) {
     #sign-dialog[open] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; }
     #sign-dialog .heading, .sign-actions { grid-column: 1 / -1; }
-  }
-  @media (max-height: 500px) and (min-width: 560px) {
     #sign-title { font-size: 22px; }
     .bar { padding-block: 6px calc(6px + env(safe-area-inset-bottom)); }
   }

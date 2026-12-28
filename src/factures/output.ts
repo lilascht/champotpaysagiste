@@ -94,10 +94,11 @@ $('share').addEventListener('click', () => {
   $('done-text').textContent = 'Le PDF est téléchargé. Ajoutez-le au mail qui vient de s’ouvrir.';
   location.href = `mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.text.replaceAll('\n', '\r\n'))}`;
 });
+// Touch points rather than the pointer: an iPad with a trackpad may count as a computer.
 // On a tablet or a phone, the share sheet can save in a folder or run a shortcut that does it.
 $('download').addEventListener('click', (e) => {
   const content = { files: [files.keep] };
-  if (!matchMedia('(pointer: coarse)').matches || !navigator.canShare?.(content)) return;
+  if (!navigator.maxTouchPoints || !navigator.canShare?.(content)) return;
   e.preventDefault();
   navigator.share(content).catch((error) => {
     if (error.name !== 'AbortError') $('done-text').textContent = 'Le PDF n’a pas pu être enregistré. Réessayez.';
