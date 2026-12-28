@@ -42,7 +42,7 @@ const HEADERS: [keyof Client | 'firstName', RegExp][] = [
   ['firstName', /^prenoms?$/],
   ['postalCode', /^(code ?postal|cp|c\.p\.?)$/],
   ['city', /^(ville|commune|localite)s?$/],
-  ['address', /^(adresse|rue|voie)s?( postale| 1)?$/],
+  ['address', /^(adresse|rue|voie)s?( postale| 1| de facturation| ?\(facturation\))?$/],
   ['phone', /^(numero( de)? )?(tel(ephone)?|mobile|portable)s?\.?$/],
   ['email', /^(adresse )?(e-?mail|mail|courriel)s?$/],
   ['place', /^(lieux?|adresse)( des)? (travaux|chantier)$/],
