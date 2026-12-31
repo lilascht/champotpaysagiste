@@ -1,5 +1,5 @@
 import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, SAME_PLACE, totals, type Client, type Invoice, type Line } from './invoice';
-import { describe, plain } from './clients';
+import { cardOf, describe, keepClient, plain } from './clients';
 import { takeNote } from './convert';
 import { reopenFile, showHome } from './home';
 import { askToPressAgain, canLeave, drawPages, makeFile, showFile, takeReopened } from './output';
@@ -285,12 +285,10 @@ function changed() {
   $('forget').hidden = !store.clients.some((c) => plain(c.name) === plain(invoice.client.name));
 }
 
-const samePlace = (place: string) => !place || /^meme adresse\W*$/.test(plain(place));
-
 const start = () => {
   // A new document is no longer the one being corrected.
   window.history.replaceState(null, '', `?doc=${kind}`);
-  save({ created: undefined });
+  save({ created: undefined, card: undefined });
   $('from-quote').textContent = '';
   show(blank());
   scrollTo(0, 0);
@@ -334,6 +332,7 @@ function pick(client: Client) {
   Object.entries({ ...client, place: client.place || SAME_PLACE }).forEach(([id, value]) => ($(id).value = value));
   setError('name');
   closeList();
+  save({ card: cardOf(readForm()) });
   changed();
 }
 
@@ -459,9 +458,8 @@ async function create() {
   save({
     // Correcting an older invoice does not change the next number.
     last: last && invoice.number === store.created && invoice.number !== last.number ? last : { number: invoice.number, date: invoice.date },
-    // Correcting an old document without touching its client must not bring an old address back.
-    clients: before?.place === invoice.place && JSON.stringify(before.client) === JSON.stringify(invoice.client) ? store.clients
-      : [{ ...invoice.client, place: samePlace(invoice.place) ? '' : invoice.place }, ...store.clients.filter((c) => plain(c.name) !== plain(invoice.client.name))],
+    clients: keepClient(store.clients, store.card, cardOf(invoice)),
+    card: cardOf(invoice),
     vat: priced.vat,
     created: invoice.number,
     invoices: corrected < 0 ? [invoice, ...store.invoices].slice(0, KEPT) : store.invoices.with(corrected, invoice),

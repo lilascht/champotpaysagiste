@@ -1,8 +1,22 @@
-import { NO_CLIENT, type Client } from './invoice';
+import { NO_CLIENT, type Client, type Invoice } from './invoice';
 
 export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 export const describe = (c: Client) => [c.name, c.extraName, c.address, c.poBox, `${c.postalCode} ${c.city}`.trim(), c.phone, c.email, c.place && `lieu des travaux : ${c.place}`].filter(Boolean).join(', ');
+
+/** The client of a document with the place of its works, empty when it is their address. */
+export const cardOf = ({ client, place }: Invoice): Client => ({ ...client, place: /^(meme adresse\W*)?$/.test(plain(place)) ? '' : place });
+
+/** Saves what a document changed in its client, first in the list. An unchanged client that was deleted stays deleted. */
+export function keepClient(saved: Client[], card: Client | undefined, now: Client) {
+  const isSame = (client?: Client) => !!client && plain(client.name) === plain(now.name);
+  // With the name of another client, the whole form is about that other client.
+  const before = isSame(card) ? card! : NO_CLIENT;
+  const changes = Object.fromEntries(Object.entries(now).filter(([key, value]) => value !== before[key as keyof Client]));
+  const known = saved.find(isSame);
+  if (!known && !Object.keys(changes).length) return saved;
+  return [{ ...(known ?? now), ...changes }, ...saved.filter((client) => client !== known)];
+}
 
 /** What to sort by: the part in capitals, as in "Mr & Mme Jean DUPONT", or else the last word. */
 export function surname(name: string) {

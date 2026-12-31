@@ -1,3 +1,4 @@
+import { cardOf } from './clients';
 import { money, nextNumber, parse, type Invoice, type Line } from './invoice';
 import { readStore, unfinished, writeStore } from './store';
 import { WORDS } from './words';
@@ -24,7 +25,7 @@ export function toInvoice(quote: Invoice) {
     deposit: flat ? '' : advance,
     advance: '',
   };
-  writeStore('facture', { ...store, draft, created: undefined });
+  writeStore('facture', { ...store, draft, created: undefined, card: cardOf(quote) });
   sessionStorage.setItem(NOTE, [
     `Facture préparée à partir du devis ${quote.number}. Vérifiez-la, puis appuyez sur «\u00a0Créer la facture\u00a0».`,
     flat ? 'Le prix est celui d’un mois : le forfait annuel divisé par 12.' : '',

@@ -1,4 +1,4 @@
-import { plain } from './clients';
+import { cardOf, plain } from './clients';
 import { money, nextNumber, totals, type Invoice } from './invoice';
 import { askToPressAgain, makeFile, showFile, takeReopened } from './output';
 import { readStore, unfinished, writeStore } from './store';
@@ -33,7 +33,7 @@ export async function reopenFile() {
 function correct(kind: Kind, invoice: Invoice) {
   const store = readStore(kind);
   if (unfinished(store) && !confirm(`${WORDS[kind].unsaved} Ouvrir ${WORDS[kind].the} ${invoice.number} ?`)) return;
-  writeStore(kind, { ...store, draft: invoice, created: invoice.number });
+  writeStore(kind, { ...store, draft: invoice, created: invoice.number, card: cardOf(invoice) });
   location.href = `?doc=${kind}&corriger`;
 }
 

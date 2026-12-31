@@ -12,6 +12,8 @@ export type Store = {
   draft?: Invoice;
   /** Number under which the draft was already created. */
   created?: string;
+  /** The client as the draft was filled with, so that only what is changed since goes to the saved client. */
+  card?: Client;
   /** Last documents created, most recent first, to get a PDF again. */
   invoices: Invoice[];
 };
