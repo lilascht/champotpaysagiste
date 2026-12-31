@@ -39,7 +39,7 @@ const cards = [
   <body>
     <header>
       <img id="logo" src={image.src} width="640" height="304" alt="Champot Paysagiste" />
-      <a class="link in-doc" href="/factures/"><Icon name="back" />Changer</a>
+      <a class="link in-doc" id="change" href="/factures/"><Icon name="back" />Changer</a>
       <a class="link in-people" href="/factures/"><Icon name="back" />Accueil</a>
     </header>
 
@@ -47,7 +47,7 @@ const cards = [
       <OfflineApp />
       <p id="offline" class="note" role="status" hidden>Vous êtes hors ligne. Vous pouvez travailler normalement.</p>
       <p id="from-quote" class="note" role="status"></p>
-      <p id="storage" class="note" role="alert" hidden>Cet appareil n’a pas pu enregistrer les données. Gardez bien le PDF et notez son numéro.</p>
+      <p id="storage" class="note" role="alert" hidden>Cet appareil n’a pas pu enregistrer les données. Créez le PDF, gardez-le bien et notez son numéro.</p>
 
       <div id="home">
         <h1>Que voulez-vous faire&nbsp;?</h1>
@@ -60,6 +60,10 @@ const cards = [
             </a>
           ))}
         </nav>
+        <section id="drafts" hidden>
+          <h2>Brouillons</h2>
+          <ul class="rows" id="drafts-list"></ul>
+        </section>
         <section id="history" hidden>
           <h2>Derniers documents</h2>
           <div class="search">
@@ -236,6 +240,7 @@ const cards = [
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
             <span>Aperçu</span>
           </button>
+          <button type="button" id="keep" hidden><Icon name="draft" />Enregistrer en brouillon</button>
           <button class="primary" id="create"><Icon name="check" /><b>Créer <span data-say="{the}"></span></b></button>
         </div>
       </form>
@@ -436,6 +441,21 @@ const cards = [
       </div>
     </dialog>
 
+    <dialog id="leave" aria-labelledby="leave-title" aria-describedby="leave-text">
+      <h2 id="leave-title">Garder ce que vous avez écrit&nbsp;?</h2>
+      <p id="leave-text">En brouillon, vous pourrez continuer plus tard depuis l’accueil.</p>
+      <button type="button" class="primary" id="leave-keep"><Icon name="draft" />Enregistrer en brouillon</button>
+      <button type="button" class="danger" id="leave-erase"><Icon name="bin" />Effacer</button>
+      <button type="button" class="quiet" id="leave-close"><Icon name="close" />Annuler</button>
+    </dialog>
+
+    <template id="draft-row">
+      <li>
+        <p><strong></strong><span></span><small></small></p>
+        <button type="button"><Icon name="edit" />Reprendre</button>
+        <button type="button" class="link danger"><Icon name="bin" /></button>
+      </li>
+    </template>
     <template id="old-invoice">
       <li>
         <p><strong></strong><span></span><small></small></p>
@@ -509,7 +529,7 @@ const cards = [
   .card small { font-size: 15px; color: var(--soft); }
   .card small:empty { display: none; }
   #home h1 { font-size: clamp(24px, 7.8vw, 54px); }
-  #history { margin-top: 24px; }
+  #drafts, #history { margin-top: 24px; }
   a.link { color: inherit; font-weight: 650; line-height: 1.75; }
   .links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 20px; }
   .link:hover { background: none; color: var(--moss); }
@@ -545,8 +565,10 @@ const cards = [
   .bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-inline: -20px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--leaf); }
   .bar output { display: block; font: 400 28px/1.1 var(--display); letter-spacing: -.02em; white-space: nowrap; }
 
+  .bar { flex-wrap: wrap; }
   .bar p { margin-right: auto; }
-  #preview { padding-inline: 18px; }
+  .bar button { padding-inline: 16px; }
+  #keep .icon, #create .icon { display: none; }
   #preview:hover { background: var(--paper); }
 
   dialog { width: min(440px, calc(100vw - 32px)); border: 0; border-radius: 18px; padding: 28px 24px; background: var(--paper); color: var(--ink); }
@@ -608,7 +630,9 @@ const cards = [
   ::backdrop { background: #0a2519b3; }
 
   @media (max-width: 560px) {
-    .bar { gap: 10px; }
+    html { scroll-padding-bottom: 160px; }
+    .bar { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 10px; }
+    #keep { order: 1; grid-column: 1 / -1; }
     #sign-title { font-size: 20px; letter-spacing: -.01em; }
     #sign-dialog { padding-inline: 14px; }
     #sign-dialog button { padding-inline: 14px; }
@@ -617,7 +641,7 @@ const cards = [
     .rows .danger { margin-left: auto; }
     .rows button { gap: 6px; }
     .rows button:not(.link) { padding-inline: 13px; }
-    .bar button span, #create .icon { display: none; }
+    #preview span { display: none; }
     .bar output { font-size: 25px; }
     #preview { padding-inline: 13px; }
     .foot p { order: -1; width: 100%; text-align: right; }
@@ -626,7 +650,6 @@ const cards = [
   }
   @media (max-width: 360px) {
     .bar output { font-size: 21px; }
-    .bar .primary { padding-inline: 16px; }
     dialog { padding: 24px 16px; }
     dialog > button, .step > * { padding-inline: 12px; }
     #sign-save .icon { display: none; }

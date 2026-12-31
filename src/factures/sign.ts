@@ -1,4 +1,4 @@
-import type { Signature } from './invoice';
+import { today, type Signature } from './invoice';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 const dialog = $<HTMLDialogElement>('sign-dialog');
@@ -68,11 +68,6 @@ pad.addEventListener('pointercancel', lift);
 pad.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 $('sign-clear').addEventListener('click', clear);
 $('sign-close').addEventListener('click', () => dialog.close());
-
-const today = () => {
-  const d = new Date();
-  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-};
 
 function read(): Signature {
   const all = strokes.flatMap(({ points }) => points);

@@ -65,6 +65,11 @@ export const numbered = (lines: Line[]) => {
   });
 };
 
+export const today = () => {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+};
+
 /** 20.075.644 → 20.075.645. Only the last group of digits and dots changes, so F-2026-009 → F-2026-010. */
 export const nextNumber = (number: string) =>
   number.trim().replace(/\d[\d.]*$/, (tail) => {

@@ -1,7 +1,7 @@
 import { cardOf, plain } from './clients';
 import { money, nextNumber, totals, type Invoice } from './invoice';
 import { askToPressAgain, makeFile, showFile, takeReopened } from './output';
-import { readStore, unfinished, writeStore } from './store';
+import { park, readStore, writeStore, type Draft } from './store';
 import { KINDS, WORDS, type Kind } from './words';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -31,21 +31,49 @@ export async function reopenFile() {
 }
 
 function correct(kind: Kind, invoice: Invoice) {
-  const store = readStore(kind);
-  if (unfinished(store) && !confirm(`${WORDS[kind].unsaved} Ouvrir ${WORDS[kind].the} ${invoice.number} ?`)) return;
-  writeStore(kind, { ...store, draft: invoice, created: invoice.number, card: cardOf(invoice) });
-  location.href = `?doc=${kind}&corriger`;
+  writeStore(kind, { ...park(readStore(kind)), created: invoice.number, card: cardOf(invoice) });
+  location.href = `?doc=${kind}&ouvert`;
+}
+
+/** Everything saved, without this draft. */
+function without(kind: Kind, draft: Draft) {
+  const store = park(readStore(kind));
+  const position = store.drafts.findIndex((other) => JSON.stringify(other) === JSON.stringify(draft));
+  return { ...store, drafts: store.drafts.filter((_, i) => i !== position) };
+}
+
+function draftRow(kind: Kind, draft: Draft) {
+  const li = $<HTMLTemplateElement>('draft-row').content.firstElementChild!.cloneNode(true) as HTMLElement;
+  const { invoice, card, created } = draft;
+  const name = `${WORDS[kind].name} ${created ?? invoice.number}`.trim();
+  const client = invoice.client.name || 'Sans client';
+  li.querySelector('strong')!.textContent = name;
+  li.querySelector('span')!.textContent = client;
+  li.querySelector('small')!.textContent = `${created ? 'Correction, ' : ''}${`${money(totals(invoice).due)} €`.replaceAll(' ', '\u00a0')}`;
+  const [resume, bin] = li.querySelectorAll('button');
+  resume.setAttribute('aria-label', `Reprendre, ${name}, ${client}`);
+  resume.addEventListener('click', () => {
+    writeStore(kind, { ...without(kind, draft), draft: invoice, card, created });
+    location.href = `?doc=${kind}&ouvert`;
+  });
+  bin.setAttribute('aria-label', `Supprimer le brouillon, ${name}, ${client}`);
+  bin.addEventListener('click', () => {
+    if (!confirm(`Supprimer ce brouillon pour toujours ? ${name}, ${client}.`)) return;
+    writeStore(kind, without(kind, draft));
+    showHome();
+    (document.querySelector<HTMLElement>('#drafts-list button') ?? document.querySelector<HTMLElement>('#home a')!).focus();
+  });
+  return li;
 }
 
 function remove(kind: Kind, invoice: Invoice) {
   const { name, The } = WORDS[kind];
   if (!confirm(`Supprimer pour toujours ? ${name} ${invoice.number}, ${invoice.client.name}, ${money(totals(invoice).due)} €.\n\n${The} disparaîtra de cet appareil. Le PDF déjà rangé dans vos dossiers n’est pas supprimé.`)) return;
-  const store = readStore(kind);
+  const store = park(readStore(kind));
   const invoices = store.invoices.filter(({ number }) => number !== invoice.number);
   // Without the last document, its number can be used again.
   const last = store.last?.number === invoice.number ? invoices[0] && { number: invoices[0].number, date: invoices[0].date } : store.last;
-  const open = store.created === invoice.number;
-  writeStore(kind, { ...store, invoices, last, ...(open && { draft: undefined, created: undefined }) });
+  writeStore(kind, { ...store, invoices, last, drafts: store.drafts.filter(({ created }) => created !== invoice.number) });
   showHome();
   $('search').focus();
 }
@@ -59,7 +87,7 @@ $('erase').addEventListener('click', () => {
 $('erase-close').addEventListener('click', () => eraseDialog.close());
 $('erase-confirm').addEventListener('click', () => {
   const withClients = $<HTMLInputElement>('erase-clients').checked;
-  KINDS.forEach((kind) => writeStore(kind, { clients: withClients ? [] : readStore(kind).clients, vat: 20, invoices: [] }));
+  KINDS.forEach((kind) => writeStore(kind, { clients: withClients ? [] : readStore(kind).clients, vat: 20, drafts: [], invoices: [] }));
   $<HTMLInputElement>('search').value = '';
   eraseDialog.close();
   showHome();
@@ -93,12 +121,13 @@ function textOf(kind: Kind, invoice: Invoice) {
 }
 
 export function showHome() {
-  const stores = KINDS.map((kind) => ({ kind, ...readStore(kind) }));
+  const stores = KINDS.map((kind) => ({ kind, ...park(readStore(kind)) }));
   stores.forEach((store) => {
-    $(`card-${store.kind}`).textContent = unfinished(store)
-      ? `En cours : ${store.draft!.client.name || 'sans client'}`
-      : store.last ? `Prochain numéro : ${nextNumber(store.last.number)}` : '';
+    $(`card-${store.kind}`).textContent = store.last ? `Prochain numéro : ${nextNumber(store.last.number)}` : '';
   });
+  const drafts = stores.flatMap(({ kind, drafts }) => drafts.map((draft) => draftRow(kind, draft)));
+  $('drafts-list').replaceChildren(...drafts);
+  $('drafts').hidden = !drafts.length;
 
   // No total here: the home screen can be shown to a client.
   $('card-clients').textContent = 'Ajouter, modifier, importer';
@@ -118,7 +147,7 @@ export function showHome() {
     $('search-count').textContent = !words.length ? '' : !found.length ? 'Aucun document trouvé.' : `${found.length} document${found.length > 1 ? 's' : ''} trouvé${found.length > 1 ? 's' : ''}`;
   };
   $('history').hidden = !rows.length;
-  $('erase').hidden = !stores.some((store) => store.invoices.length || store.last || store.clients.length || unfinished(store));
+  $('erase').hidden = !stores.some((store) => store.invoices.length || store.last || store.clients.length || store.drafts.length);
   search.oninput = () => {
     shown = STEP;
     fill();

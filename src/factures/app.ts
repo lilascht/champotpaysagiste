@@ -1,10 +1,10 @@
-import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, SAME_PLACE, totals, type Client, type Invoice, type Line } from './invoice';
+import { digitsOf, lineTotal, money, nextNumber, NO_CLIENT, parse, quantity, SAME_PLACE, today, totals, type Client, type Invoice, type Line } from './invoice';
 import { cardOf, describe, keepClient, plain } from './clients';
 import { takeNote } from './convert';
 import { reopenFile, showHome } from './home';
 import { askToPressAgain, canLeave, drawPages, makeFile, showFile, takeReopened } from './output';
 import { showPeople } from './people';
-import { CLIENTS_KEY, readStore, writeStore, type Store } from './store';
+import { park, readStore, writeStore, type Store } from './store';
 import { KINDS, WORDS, type Kind } from './words';
 
 const KEPT = 200;
@@ -26,8 +26,10 @@ const save = (change: Partial<Store>) => {
   try {
     writeStore(kind, store, !!change.clients);
     $('storage').hidden = true;
+    return true;
   } catch {
     $('storage').hidden = false;
+    return false;
   }
 };
 
@@ -37,15 +39,11 @@ document.querySelectorAll<HTMLElement>('[data-say]').forEach((part) => (part.tex
 document.querySelectorAll<HTMLElement>('[data-label]').forEach((part) => part.setAttribute('aria-label', say(part.dataset.label!)));
 document.querySelectorAll<HTMLElement>('[data-for]').forEach((part) => (part.hidden = part.dataset.for !== kind));
 
-// Another tab may have changed the clients while this one stayed open.
-const syncClients = () => (store.clients = readStore(kind).clients);
-addEventListener('storage', (e) => e.key === CLIENTS_KEY && syncClients());
-addEventListener('pageshow', (e) => e.persisted && syncClients());
+// Another tab may have saved something while this one stayed open: only the form belongs to this one.
+addEventListener('storage', () => (store = { ...readStore(kind), draft: store.draft, card: store.card, created: store.created }));
+// The browser's button can bring back a form as it was left: what is saved may have changed since.
+addEventListener('pageshow', (e) => e.persisted && chosen && location.reload());
 
-const today = () => {
-  const d = new Date();
-  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-};
 const shortDate = (iso: string) => iso.split('-').reverse().join('/');
 
 // --- Categories and their lines
@@ -213,9 +211,18 @@ const readForm = (): Invoice => {
   };
 };
 
+let proposed = { number: '', date: '' };
+/** The form as it was opened, when there is nothing to create in it. */
+let untouched = '';
+const readDraft = (): Invoice => {
+  const invoice = readForm();
+  const { number, date } = invoice;
+  return { ...invoice, number: number === proposed.number ? '' : number, date: date === proposed.date ? '' : date };
+};
+
 const blank = (): Invoice => ({
-  number: store.last ? nextNumber(store.last.number) : '',
-  date: today(),
+  number: '',
+  date: '',
   client: NO_CLIENT,
   subject: kind === 'facture' ? 'Maintenance des espaces verts.' : '',
   place: SAME_PLACE,
@@ -225,7 +232,10 @@ const blank = (): Invoice => ({
 });
 
 function show(invoice: Invoice) {
-  const { client, lines, number, date, subject, place, deposit, advance = '' } = invoice;
+  const { client, lines, subject, place, deposit, advance = '' } = invoice;
+  proposed = store.created ? { number: '', date: '' } : { number: store.last ? nextNumber(store.last.number) : '', date: today() };
+  const number = invoice.number || proposed.number;
+  const date = invoice.date || proposed.date;
   const rows = lines.filter((line) => !line.flat);
   Object.entries({ ...client, number, date, subject, place, deposit, advance }).forEach(([id, value]) => ($(id).value = value));
   groups.replaceChildren();
@@ -240,12 +250,14 @@ function show(invoice: Invoice) {
   }
   form.querySelectorAll('.error').forEach((p) => (p.textContent = ''));
   form.querySelectorAll('[aria-invalid]').forEach((input) => input.removeAttribute('aria-invalid'));
+  untouched = store.draft ? '' : JSON.stringify(readDraft());
   changed();
 }
 
 function changed() {
   const invoice = readForm();
-  save({ draft: invoice });
+  const draft = readDraft();
+  save({ draft: JSON.stringify(draft) === untouched ? undefined : draft });
 
   [...groups.children].forEach((group, i) => {
     group.querySelector('label')!.textContent = `Catégorie ${i + 1}`;
@@ -282,13 +294,14 @@ function changed() {
   $('number-hint').textContent = store.last
     ? `${words.last} : ${store.last.number}, le ${shortDate(store.last.date)}`
     : `Entrez le numéro de ${words.this}, par exemple ${words.example}. Les suivants se rempliront tout seuls.`;
+  $('keep').hidden = !store.draft;
   $('forget').hidden = !store.clients.some((c) => plain(c.name) === plain(invoice.client.name));
 }
 
 const start = () => {
-  // A new document is no longer the one being corrected.
-  window.history.replaceState(null, '', `?doc=${kind}`);
-  save({ created: undefined, card: undefined });
+  // Loading this address again, for an update for example, keeps what is on screen.
+  window.history.replaceState(null, '', `?doc=${kind}&ouvert`);
+  save({ draft: undefined, card: undefined, created: undefined });
   $('from-quote').textContent = '';
   show(blank());
   scrollTo(0, 0);
@@ -462,9 +475,10 @@ async function create() {
     card: cardOf(invoice),
     vat: priced.vat,
     created: invoice.number,
+    draft: undefined,
     invoices: corrected < 0 ? [invoice, ...store.invoices].slice(0, KEPT) : store.invoices.with(corrected, invoice),
   });
-  changed();
+  show(invoice);
   // Asks the browser not to clear the saved data when space runs low.
   navigator.storage?.persist?.();
   offer(invoice);
@@ -515,17 +529,30 @@ $('add-group').addEventListener('click', () => {
   group.querySelector<HTMLElement>('[data-title]')!.focus();
 });
 $('reset').addEventListener('click', () => {
-  if (store.created || confirm(`Effacer ${words.this} et recommencer ? Les clients enregistrés sont conservés.`)) start();
+  if (!store.draft || confirm('Effacer ce que vous avez écrit et recommencer ? Les clients enregistrés sont conservés.')) start();
 });
+
+const leaving = $<HTMLDialogElement>('leave');
+/** Goes back to the home screen, which lists what the form still holds with the drafts. */
+function leave(change: Partial<Store>, place = '') {
+  leaving.close();
+  if (save(change)) location.href = location.pathname + place;
+  else scrollTo(0, 0);
+}
+$('change').addEventListener('click', (e) => {
+  if (!store.draft) return;
+  e.preventDefault();
+  leaving.showModal();
+});
+for (const id of ['keep', 'leave-keep']) $(id).addEventListener('click', () => leave({}, '#drafts'));
+$('leave-erase').addEventListener('click', () => leave({ draft: undefined, card: undefined, created: undefined }));
+$('leave-close').addEventListener('click', () => leaving.close());
 
 const network = () => ($('offline').hidden = navigator.onLine);
 addEventListener('online', network);
 addEventListener('offline', network);
 network();
 
-// Reloading, for an update for example, keeps what is on screen, even a document being corrected.
-const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-const keep = address.has('corriger') || visit?.type === 'reload';
 if (!chosen && address.has('clients')) {
   showPeople();
   addEventListener('pageshow', (e) => e.persisted && showPeople());
@@ -534,8 +561,14 @@ if (!chosen && address.has('clients')) {
   reopenFile();
   // Coming back with the browser's button can show an old list.
   addEventListener('pageshow', (e) => e.persisted && showHome());
-} else if (store.draft && (!store.created || keep)) show({ ...store.draft, number: store.draft.number || blank().number });
-else start();
+} else {
+  const open = address.has('ouvert') && (store.draft ?? store.invoices.find(({ number }) => number === store.created));
+  if (open) show(open);
+  else {
+    store = park(store);
+    start();
+  }
+}
 
 if (kind === 'facture' && chosen) $('from-quote').textContent = takeNote();
 
